@@ -1,19 +1,33 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { Repository, ScanType } from "../types.js";
+import type { Agent, Repository, ScanType } from "../types.js";
 
-export const sha256 = (content: string) => createHash("sha256").update(content).digest("hex");
+export const SKILL_VERSION = "0.1.0";
+export const ACTION_VERSION = "v1.1.0";
+export const sha256 = (content: Buffer | string) => createHash("sha256").update(content).digest("hex");
 export function apiEndpoint(raw: string): URL {
   const url = new URL(raw);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/")
     throw new Error("api-url must be an HTTPS origin without credentials, path, query or fragment.");
-  return new URL("/v1/skill-distributions", url);
+  return new URL("/api/v1/executions", url);
 }
-const distribution = z.object({
-  execution_id: z.uuid(), scan_type: z.enum(["diff", "full"]), credits: z.number().int(),
-  skill: z.object({ version: z.string().min(1).max(64), sha256: z.string().regex(/^[a-f0-9]{64}$/), content: z.string().min(1) }),
+const execution = z.strictObject({
+  execution_id: z.uuid(), credit_period_id: z.uuid(), scan_type: z.enum(["diff", "full"]),
+  credits: z.number().int().positive(), reserved_at: z.iso.datetime({ offset: true }),
+  expires_at: z.iso.datetime({ offset: true }), state: z.enum(["reserved", "completed", "released"]),
+  reason: z.enum(["succeeded", "failed", "expired"]).nullable(),
 });
-export async function readBounded(response: Response, limit: number): Promise<string> {
+const artifact = z.strictObject({
+  skill_id: z.literal("security-scan"), version: z.literal(SKILL_VERSION), agent: z.enum(["codex", "claude"]),
+  target: z.enum(["common", "linux-amd64", "linux-arm64"]), format: z.literal("tar.gz"),
+  size_bytes: z.number().int().min(1).max(10 * 1024 * 1024), sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  entrypoint: z.literal("SKILL.md"), download_url: z.url().nullable(),
+  download_expires_at: z.iso.datetime({ offset: true }).nullable(),
+});
+const acquisition = z.strictObject({ execution, artifact });
+export type Acquisition = z.infer<typeof acquisition>;
+
+export async function readBounded(response: Response, limit: number): Promise<Buffer> {
   if (!response.body) throw new Error("Missing response body.");
   const reader = response.body.getReader();
   let size = 0;
@@ -26,45 +40,93 @@ export async function readBounded(response: Response, limit: number): Promise<st
       if (size > limit) throw new Error("Response exceeds size limit.");
       chunks.push(value);
     }
-    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+    return Buffer.concat(chunks);
   } finally { await reader.cancel().catch(() => {}); }
 }
-export async function fetchSkill(
-  input: { url: string; key: string; scanType: ScanType; repository: Repository },
-  deps = { fetch: globalThis.fetch, sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), now: Date.now },
-) {
-  const endpoint = apiEndpoint(input.url);
-  const idempotencyKey = randomUUID();
-  const body = JSON.stringify({ scan_type: input.scanType, repository: input.repository });
+class FatalError extends Error {}
+export interface ClientDependencies { fetch: typeof fetch; sleep: (ms: number) => Promise<void>; now: () => number }
+const defaults: ClientDependencies = { fetch: globalThis.fetch, sleep: ms => new Promise(resolve => setTimeout(resolve, ms)), now: Date.now };
+
+async function postWithRetry(url: URL, key: string, body: string, idempotencyKey: string | null, deps: ClientDependencies): Promise<Response> {
   for (let attempt = 0; attempt < 4; attempt++) {
-    let retryAfter = 1000 * 2 ** attempt;
+    let wait = 1000 * 2 ** attempt;
     try {
-      const response = await deps.fetch(endpoint, {
+      const response = await deps.fetch(url, {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(30_000),
-        headers: { Authorization: `Bearer ${input.key}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey }, body,
+        headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) }, body,
       });
-      if (response.ok) {
-        const content = await readBounded(response, 2 * 1024 * 1024);
-        let result: z.infer<typeof distribution>;
-        try { result = distribution.parse(JSON.parse(content)); }
-        catch { throw new FatalError("Invalid skill response."); }
-        if (result.scan_type !== input.scanType || result.credits !== (input.scanType === "diff" ? 1 : 3) ||
-          Buffer.byteLength(result.skill.content) > 256 * 1024 || sha256(result.skill.content) !== result.skill.sha256)
-          throw new FatalError("Skill response or SHA-256 verification failed.");
-        return result;
-      }
+      if (response.ok) return response;
       await response.body?.cancel();
       if (response.status !== 429 && ![500, 502, 503, 504].includes(response.status))
-        throw new FatalError(`Skill distribution failed (HTTP ${response.status}).`);
+        throw new FatalError("Execution API failed (HTTP " + response.status + ").");
       const header = response.headers.get("retry-after");
       if (header) {
-        const wait = /^\d+(\.\d+)?$/.test(header) ? Number(header) * 1000 : Date.parse(header) - deps.now();
-        if (Number.isFinite(wait)) retryAfter = Math.max(0, wait);
+        const duration = /^\d+(\.\d+)?$/.test(header) ? Number(header) * 1000 : Date.parse(header) - deps.now();
+        if (Number.isFinite(duration)) wait = Math.max(0, duration);
       }
-      if (retryAfter > 30_000) throw new FatalError("Server requested a retry beyond the retry budget.");
+      if (wait > 30_000) throw new FatalError("Server requested a retry beyond the retry budget.");
     } catch (error) { if (error instanceof FatalError) throw error; }
-    if (attempt < 3) await deps.sleep(retryAfter);
+    if (attempt < 3) await deps.sleep(wait);
   }
-  throw new Error("Skill distribution did not complete after four attempts. Check the usage history before rerunning.");
+  throw new Error("Execution API did not complete after four attempts. Check usage history before rerunning.");
 }
-class FatalError extends Error {}
+
+export async function acquireExecution(input: { url: string; key: string; idempotencyKey: string; scanType: ScanType;
+  repository: Repository; head: string; base: string | null; agent: Agent }, deps = defaults): Promise<Acquisition> {
+  const body = JSON.stringify({
+    scan_type: input.scanType, repository: input.repository, head_commit: input.head,
+    ...(input.base ? { base_commit: input.base } : {}),
+    skill: { id: "security-scan", version: SKILL_VERSION, agent: input.agent, os: "linux", arch: "amd64" },
+    client: { name: "sekirei-action", version: ACTION_VERSION },
+  });
+  const response = await postWithRetry(apiEndpoint(input.url), input.key, body, input.idempotencyKey, deps);
+  let result: Acquisition;
+  try { result = acquisition.parse(JSON.parse((await readBounded(response, 64 * 1024)).toString("utf8"))); }
+  catch { throw new FatalError("Invalid execution response."); }
+  if (result.execution.scan_type !== input.scanType || result.execution.credits !== (input.scanType === "diff" ? 1 : 3) ||
+      result.artifact.agent !== input.agent || result.execution.state !== "reserved" || result.execution.reason !== null ||
+      !result.artifact.download_url || !result.artifact.download_expires_at || Date.parse(result.execution.expires_at) <= deps.now() ||
+      Date.parse(result.artifact.download_expires_at) <= deps.now()) throw new FatalError("Execution response is not usable.");
+  return result;
+}
+export async function downloadArtifact(result: Acquisition, deps = defaults): Promise<Buffer> {
+  const raw = result.artifact.download_url;
+  if (!raw) throw new FatalError("Artifact URL is unavailable.");
+  const url = new URL(raw);
+  if (url.protocol !== "https:" || url.username || url.password || url.hash) throw new FatalError("Invalid artifact URL.");
+  let response: Response;
+  try { response = await deps.fetch(url, { method: "GET", redirect: "error", signal: AbortSignal.timeout(60_000) }); }
+  catch { throw new Error("Artifact download failed."); }
+  if (!response.ok) { await response.body?.cancel(); throw new Error("Artifact download failed (HTTP " + response.status + ")."); }
+  const bytes = await readBounded(response, 10 * 1024 * 1024);
+  if (bytes.length !== result.artifact.size_bytes || sha256(bytes) !== result.artifact.sha256)
+    throw new FatalError("Artifact size or SHA-256 verification failed.");
+  return bytes;
+}
+export async function completeExecution(input: { url: string; key: string; executionId: string; result: "succeeded" | "failed" }, deps = defaults): Promise<void> {
+  const endpoint = new URL("/api/v1/executions/" + input.executionId + "/completion", apiEndpoint(input.url));
+  const response = await postWithRetry(endpoint, input.key, JSON.stringify({ result: input.result }), null, deps);
+  await response.body?.cancel();
+}
+
+// GitHub's published stable release is advisory only. The pinned skill above
+// never changes in response to this check.
+export async function newerActionRelease(fetcher: typeof fetch = globalThis.fetch): Promise<string | null> {
+  try {
+    const response = await fetcher("https://api.github.com/repos/AI-Nest-corp/sekirei-action/releases/latest", {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "sekirei-action" },
+      redirect: "error", signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) { await response.body?.cancel(); return null; }
+    const data = JSON.parse((await readBounded(response, 4096)).toString("utf8"));
+    const tag = data?.tag_name;
+    if (typeof tag !== "string" || !/^v\d+\.\d+\.\d+$/.test(tag)) return null;
+    const current = ACTION_VERSION.slice(1).split(".").map(Number);
+    const latest = tag.slice(1).split(".").map(Number);
+    for (let i = 0; i < 3; i++) {
+      if (latest[i] > current[i]) return tag;
+      if (latest[i] < current[i]) return null;
+    }
+    return null;
+  } catch { return null; }
+}

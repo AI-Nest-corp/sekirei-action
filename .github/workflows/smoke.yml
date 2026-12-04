@@ -21,7 +21,8 @@ jobs:
           persist-credentials: false
       - uses: ./
         with:
-          api-key: ${{ secrets.SEKIREI_API_KEY }}
+          api-url: https://dev-api.sekirei.ai
+          api-key: ${{ secrets.SEKIREI_DEV_API_KEY }}
           scan-type: full
           agent: ${{ inputs.agent }}
           ai-api-key: ${{ inputs.agent == 'claude' && secrets.ANTHROPIC_API_KEY || secrets.OPENAI_API_KEY }}

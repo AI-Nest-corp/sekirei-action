@@ -1,45 +1,82 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { apiEndpoint, fetchSkill, sha256 } from "../src/api/client.js";
+import { acquireExecution, apiEndpoint, completeExecution, downloadArtifact, newerActionRelease, sha256 } from "../src/api/client.js";
 
-const input = { url: "https://api.example.com", key: "private-test-key", scanType: "diff" as const,
+const key = "private-test-key";
+const input = { url: "https://api.example.com", key, idempotencyKey: "b69dfae1-abcd-4abc-8abc-abcd12345678",
+  scanType: "diff" as const, agent: "codex" as const, head: "a".repeat(40), base: "b".repeat(40),
   repository: { provider: "github" as const, host: "github.com", id: "123", full_path: "owner/repo" } };
-const payload = () => ({ execution_id: "b69dfae1-abcd-4abc-8abc-abcd12345678", scan_type: "diff", credits: 1,
-  skill: { version: "v1", content: "review instructions", sha256: sha256("review instructions") } });
-const sleep = async () => {};
-test("retries a lost response with identical body and idempotency key", async () => {
+const archive = Buffer.from("test archive");
+const payload = () => ({ execution: {
+  execution_id: "b69dfae1-abcd-4abc-8abc-abcd12345678",
+  credit_period_id: "c69dfae1-abcd-4abc-8abc-abcd12345678",
+  scan_type: "diff", credits: 1, reserved_at: "2030-01-01T00:00:00Z",
+  expires_at: "2030-01-01T02:00:00Z", state: "reserved", reason: null,
+}, artifact: {
+  skill_id: "security-scan", version: "0.1.0", agent: "codex", target: "common", format: "tar.gz",
+  size_bytes: archive.length, sha256: sha256(archive), entrypoint: "SKILL.md",
+  download_url: "https://storage.googleapis.com/private?signature=secret", download_expires_at: "2030-01-01T00:10:00Z",
+} });
+const deps = (fetcher: typeof fetch) => ({ fetch: fetcher, sleep: async (_ms: number) => {}, now: () => Date.parse("2030-01-01T00:01:00Z") });
+test("retries a lost acquisition response with one request and idempotency key", async () => {
   const requests: RequestInit[] = [];
   const fake = (async (_url: unknown, init: RequestInit) => {
     requests.push(init);
     if (requests.length === 1) throw new Error("response lost after commit");
     return Response.json(payload());
   }) as typeof fetch;
-  const result = await fetchSkill(input, { fetch: fake, sleep, now: Date.now });
-  assert.equal(result.execution_id, payload().execution_id);
+  const result = await acquireExecution(input, deps(fake));
+  assert.equal(result.execution.execution_id, payload().execution.execution_id);
   assert.equal(requests.length, 2);
   assert.equal(requests[0].body, requests[1].body);
-  assert.equal(new Headers(requests[0].headers).get("Idempotency-Key"), new Headers(requests[1].headers).get("Idempotency-Key"));
+  assert.equal(new Headers(requests[0].headers).get("Idempotency-Key"), input.idempotencyKey);
+  assert.equal(new Headers(requests[1].headers).get("Idempotency-Key"), input.idempotencyKey);
+  const body = JSON.parse(String(requests[0].body));
+  assert.deepEqual(body.skill, { id: "security-scan", version: "0.1.0", agent: "codex", os: "linux", arch: "amd64" });
+  assert.deepEqual(body.client, { name: "sekirei-action", version: "v1.1.0" });
+  assert.equal(body.head_commit, input.head);
+  assert.equal(body.base_commit, input.base);
   assert.equal(requests[0].redirect, "error");
-  assert.ok(!String(requests[0].body).includes(input.key));
+  assert.ok(!String(requests[0].body).includes(key));
 });
-for (const status of [400, 401, 402, 409]) test(`HTTP ${status} is never retried`, async () => {
+for (const status of [400, 401, 409]) test("HTTP " + status + " is never retried", async () => {
   let calls = 0;
-  await assert.rejects(fetchSkill(input, { fetch: (async () => { calls++; return new Response("secret server detail", { status }); }) as typeof fetch, sleep, now: Date.now }), new RegExp(`HTTP ${status}`));
+  await assert.rejects(acquireExecution(input, deps((async () => {
+    calls++; return new Response("secret server detail", { status });
+  }) as typeof fetch)), new RegExp("HTTP " + status));
   assert.equal(calls, 1);
 });
-test("honors Retry-After and bounds attempts", async () => {
-  const waits: number[] = [];
-  let calls = 0;
-  await assert.rejects(fetchSkill(input, { fetch: (async () => { calls++; return new Response(null, { status: 429, headers: { "Retry-After": "2" } }); }) as typeof fetch,
-    sleep: async (n) => { waits.push(n); }, now: Date.now }), /four attempts/);
-  assert.equal(calls, 4); assert.deepEqual(waits, [2000, 2000, 2000]);
+test("completion retries and sends only the result", async () => {
+  const requests: RequestInit[] = [];
+  const urls: string[] = [];
+  const fake = (async (url: URL, init: RequestInit) => {
+    urls.push(String(url)); requests.push(init);
+    return requests.length === 1 ? new Response(null, { status: 503 }) : Response.json({});
+  }) as typeof fetch;
+  await completeExecution({ url: input.url, key, executionId: payload().execution.execution_id, result: "failed" }, deps(fake));
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].body, '{"result":"failed"}');
+  assert.equal(requests[0].body, requests[1].body);
+  assert.match(urls[0], /\/api\/v1\/executions\/[^/]+\/completion$/);
 });
-test("rejects corrupt skill and incorrect scan cost", async () => {
-  for (const p of [{ ...payload(), credits: 3 }, { ...payload(), skill: { ...payload().skill, content: "altered" } }]) {
-    await assert.rejects(fetchSkill(input, { fetch: (async () => Response.json(p)) as typeof fetch, sleep, now: Date.now }), /verification/);
-  }
+test("downloads only exact archive bytes without redirects", async () => {
+  const result = await acquireExecution(input, deps((async () => Response.json(payload())) as typeof fetch));
+  const requests: RequestInit[] = [];
+  const fake = (async (_url: unknown, init: RequestInit) => { requests.push(init); return new Response(archive); }) as typeof fetch;
+  assert.deepEqual(await downloadArtifact(result, deps(fake)), archive);
+  assert.equal(requests[0].redirect, "error");
+  await assert.rejects(downloadArtifact(result, deps((async () => new Response("corrupt")) as typeof fetch)), /verification/);
 });
-test("rejects credentials, non-HTTPS and redirect-like API origins", () => {
+test("rejects terminal acquisition and unsafe API origins", async () => {
+  await assert.rejects(acquireExecution(input, deps((async () => Response.json({ ...payload(), execution: { ...payload().execution, state: "released" } })) as typeof fetch)), /not usable/);
   for (const url of ["http://api.example.com", "https://key@api.example.com", "https://api.example.com/?x=1", "https://api.example.com/path"])
     assert.throws(() => apiEndpoint(url));
+});
+test("update advice uses only newer published stable releases and fails open", async () => {
+  const release = (tag_name: string) => (async () => Response.json({ tag_name })) as typeof fetch;
+  assert.equal(await newerActionRelease(release("v1.2.0")), "v1.2.0");
+  assert.equal(await newerActionRelease(release("v1.1.0")), null);
+  assert.equal(await newerActionRelease(release("v1.0.1")), null);
+  assert.equal(await newerActionRelease(release("v1.2.0-rc1")), null);
+  assert.equal(await newerActionRelease((async () => { throw new Error("offline"); }) as typeof fetch), null);
 });

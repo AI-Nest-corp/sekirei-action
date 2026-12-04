@@ -5,11 +5,14 @@ import { parse } from "yaml";
 import { command, capture } from "../src/agents/cli.js";
 test("Action pins dependencies, always cleans up, and scopes credentials", () => {
   const action = parse(readFileSync("action.yml", "utf8"));
-  assert.equal(action.inputs["api-url"].default, "https://sekirei-backend.tech-div.workers.dev");
+  assert.equal(action.inputs["api-url"].required, true);
   for (const step of action.runs.steps) if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$/);
   const run = action.runs.steps.find((s: { id: string }) => s.id === "agent");
   assert.equal(run.env["INPUT_API-KEY"], undefined);
   assert.equal(run.env["INPUT_GITHUB-TOKEN"], undefined);
+  const notify = action.runs.steps.find((s: { id: string }) => s.id === "notify");
+  assert.match(notify.if, /always\(\)/);
+  assert.equal(notify.env["SEKIREI_SCAN_OUTCOME"], "${{ steps.finalize.outcome }}");
   assert.match(action.runs.steps.at(-1).if, /always\(\)/);
   assert.deepEqual(Object.keys(parse(readFileSync(".github/workflows/smoke.yml", "utf8")).on), ["workflow_dispatch"]);
   assert.ok(!readFileSync("src/main.ts", "utf8").includes("core.setSecret(result.skill.content)"));
