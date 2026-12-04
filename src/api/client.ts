@@ -79,9 +79,20 @@ export async function acquireExecution(input: { url: string; key: string; idempo
     skill: { id: "security-scan", version: SKILL_VERSION, agent: input.agent, os: "linux", arch: "amd64" },
     client: { name: "sekirei-action", version: ACTION_VERSION },
   });
-  const response = await postWithRetry(apiEndpoint(input.url), input.key, body, input.idempotencyKey, deps);
+  let content: Buffer | undefined;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const response = await postWithRetry(apiEndpoint(input.url), input.key, body, input.idempotencyKey, deps);
+    try {
+      content = await readBounded(response, 64 * 1024);
+      break;
+    } catch (error) {
+      if (error instanceof Error && error.message === "Response exceeds size limit.") throw new FatalError("Execution response exceeds size limit.");
+      if (attempt === 3) throw new Error("Execution response body did not complete after four attempts.");
+      await deps.sleep(1000 * 2 ** attempt);
+    }
+  }
   let result: Acquisition;
-  try { result = acquisition.parse(JSON.parse((await readBounded(response, 64 * 1024)).toString("utf8"))); }
+  try { result = acquisition.parse(JSON.parse(content!.toString("utf8"))); }
   catch { throw new FatalError("Invalid execution response."); }
   if (result.execution.scan_type !== input.scanType || result.execution.credits !== (input.scanType === "diff" ? 1 : 3) ||
       result.artifact.agent !== input.agent || result.execution.state !== "reserved" || result.execution.reason !== null ||
