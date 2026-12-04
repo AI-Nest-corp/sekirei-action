@@ -39458,10 +39458,21 @@ async function acquireExecution(input3, deps = defaults) {
     skill: { id: "security-scan", version: SKILL_VERSION, agent: input3.agent, os: "linux", arch: "amd64" },
     client: { name: "sekirei-action", version: ACTION_VERSION }
   });
-  const response = await postWithRetry(apiEndpoint(input3.url), input3.key, body, input3.idempotencyKey, deps);
+  let content;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const response = await postWithRetry(apiEndpoint(input3.url), input3.key, body, input3.idempotencyKey, deps);
+    try {
+      content = await readBounded(response, 64 * 1024);
+      break;
+    } catch (error63) {
+      if (error63 instanceof Error && error63.message === "Response exceeds size limit.") throw new FatalError("Execution response exceeds size limit.");
+      if (attempt === 3) throw new Error("Execution response body did not complete after four attempts.");
+      await deps.sleep(1e3 * 2 ** attempt);
+    }
+  }
   let result;
   try {
-    result = acquisition.parse(JSON.parse((await readBounded(response, 64 * 1024)).toString("utf8")));
+    result = acquisition.parse(JSON.parse(content.toString("utf8")));
   } catch {
     throw new FatalError("Invalid execution response.");
   }
@@ -39958,7 +39969,7 @@ async function prepare() {
     provider: "github",
     host: new URL(env("GITHUB_SERVER_URL")).host,
     id: env("GITHUB_REPOSITORY_ID"),
-    full_path: env("GITHUB_REPOSITORY")
+    full_path: env("GITHUB_REPOSITORY").toLowerCase()
   };
   if (!/^\d+$/.test(repository.id) || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository.full_path)) throw new Error("Invalid repository context.");
   const pr = event.pull_request;

@@ -39,7 +39,7 @@ async function prepare() {
   const event = JSON.parse(await readFile(env("GITHUB_EVENT_PATH"), "utf8"));
   const repository = {
     provider: "github" as const, host: new URL(env("GITHUB_SERVER_URL")).host,
-    id: env("GITHUB_REPOSITORY_ID"), full_path: env("GITHUB_REPOSITORY"),
+    id: env("GITHUB_REPOSITORY_ID"), full_path: env("GITHUB_REPOSITORY").toLowerCase(),
   };
   if (!/^\d+$/.test(repository.id) || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository.full_path)) throw new Error("Invalid repository context.");
   const pr = event.pull_request;

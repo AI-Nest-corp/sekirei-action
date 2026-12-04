@@ -39,6 +39,17 @@ test("retries a lost acquisition response with one request and idempotency key",
   assert.equal(requests[0].redirect, "error");
   assert.ok(!String(requests[0].body).includes(key));
 });
+test("retries a truncated acquisition body with the same idempotency key", async () => {
+  const keys: string[] = [];
+  const fake = (async (_url: unknown, init: RequestInit) => {
+    keys.push(new Headers(init.headers).get("Idempotency-Key") ?? "");
+    if (keys.length === 1) return new Response(new ReadableStream({ start(controller) { controller.error(new Error("lost body")); } }));
+    return Response.json(payload());
+  }) as typeof fetch;
+  const result = await acquireExecution(input, deps(fake));
+  assert.equal(result.execution.execution_id, payload().execution.execution_id);
+  assert.deepEqual(keys, [input.idempotencyKey, input.idempotencyKey]);
+});
 for (const status of [400, 401, 409]) test("HTTP " + status + " is never retried", async () => {
   let calls = 0;
   await assert.rejects(acquireExecution(input, deps((async () => {
