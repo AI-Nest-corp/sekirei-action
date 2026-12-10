@@ -39370,7 +39370,7 @@ function date4(params) {
 
 // src/api/client.ts
 var import_node_crypto = require("node:crypto");
-var SKILL_VERSION = "0.4.0";
+var SKILL_VERSION = "0.5.0";
 var ACTION_VERSION = "v1.1.0";
 var sha256 = (content) => (0, import_node_crypto.createHash)("sha256").update(content).digest("hex");
 function apiEndpoint(raw) {
@@ -39512,6 +39512,13 @@ async function recordExecutionMetrics(input3, deps = defaults) {
   const id = external_exports.uuid().parse(input3.executionId);
   const endpoint = new URL("/api/v1/executions/" + id + "/metrics", apiEndpoint(input3.url));
   const response = await sendWithRetry("PUT", endpoint, input3.key, JSON.stringify(input3.metrics), null, deps);
+  await response.body?.cancel();
+}
+async function recordExecutionFindings(input3, deps = defaults) {
+  const id = external_exports.uuid().parse(input3.executionId);
+  const endpoint = new URL("/api/v1/executions/" + id + "/findings", apiEndpoint(input3.url));
+  const findings = input3.findings.map(({ id: id2, cwe_ids, cvss_score }) => ({ id: id2, cwe_ids, cvss_score }));
+  const response = await sendWithRetry("PUT", endpoint, input3.key, JSON.stringify({ findings }), null, deps);
   await response.body?.cancel();
 }
 async function newerActionRelease(fetcher = globalThis.fetch) {
@@ -39878,7 +39885,7 @@ var location = external_exports.strictObject({ file: external_exports.string().m
 var finding = external_exports.strictObject({
   name: external_exports.string().min(1).max(200),
   description: external_exports.string().min(1).max(6e3),
-  cwe_ids: external_exports.array(external_exports.number().int().min(1)).min(1),
+  cwe_ids: external_exports.array(external_exports.number().int().min(1).max(2147483647)).min(1),
   locations: external_exports.array(location).min(1)
 });
 var metric = external_exports.string();
@@ -39978,13 +39985,14 @@ async function generateResult(dir, state, vulnerabilities) {
     return { result: null, diagnostics: { ...failed, scan_errors: [...diagnostics.scan_errors, ...failed.scan_errors] } };
   }
 }
-async function renderResult(dir, state, diagnostics, result, links) {
+async function renderResult(dir, state, diagnostics, result, links, ids) {
   await (0, import_promises2.writeFile)((0, import_node_path2.join)(dir, "scan-diagnostics.json"), JSON.stringify(diagnostics), { mode: 384 });
   const args = ["scan", "render", "--diagnostics", "scan-diagnostics.json", "--mode", state.scope.scanType];
   if (result) {
     await (0, import_promises2.writeFile)((0, import_node_path2.join)(dir, "render-result.json"), JSON.stringify(result), { mode: 384 });
     await (0, import_promises2.writeFile)((0, import_node_path2.join)(dir, "location-links.json"), JSON.stringify(links), { mode: 384 });
-    args.push("--location-links", "location-links.json", "render-result.json");
+    await (0, import_promises2.writeFile)((0, import_node_path2.join)(dir, "finding-ids.json"), JSON.stringify(ids), { mode: 384 });
+    args.push("--location-links", "location-links.json", "--finding-ids", "finding-ids.json", "render-result.json");
   }
   return capture((0, import_node_path2.join)(dir, "sekirei-cli"), args, cliOptions(dir));
 }
@@ -40144,6 +40152,35 @@ async function sendMetrics(root, state) {
     if (error63?.code !== "ENOENT") warning("Could not record scan metrics.");
   }
 }
+async function allocateFindings(dir, result) {
+  const values = (result?.vulnerabilities ?? []).map((finding2) => ({
+    cwe_ids: finding2.cwe_ids,
+    cvss_score: finding2.cvss_score
+  }));
+  if (!values.length) return [];
+  const path = (0, import_node_path3.join)(dir, "findings.json");
+  const findings = values.map((value) => ({ id: (0, import_node_crypto2.randomUUID)(), ...value }));
+  try {
+    await (0, import_promises3.writeFile)(path, JSON.stringify(findings), { mode: 384, flag: "wx" });
+    return findings;
+  } catch (error63) {
+    if (error63.code !== "EEXIST") throw error63;
+    const stored = JSON.parse(await (0, import_promises3.readFile)(path, "utf8"));
+    if (stored.length !== values.length || !stored.every((finding2, i) => finding2.cvss_score === values[i].cvss_score && finding2.cwe_ids.length === values[i].cwe_ids.length && finding2.cwe_ids.every((id, index) => id === values[i].cwe_ids[index])))
+      throw new Error("The findings changed after IDs were allocated for this execution.");
+    return stored;
+  }
+}
+async function sendFindings(root, state) {
+  const key = input2("api-key");
+  setSecret(key);
+  try {
+    const raw = await (0, import_promises3.readFile)((0, import_node_path3.join)(root, "private/findings.json"), "utf8");
+    await recordExecutionFindings({ url: input2("api-url"), key, executionId: state.executionId, findings: JSON.parse(raw) });
+  } catch (error63) {
+    if (error63?.code !== "ENOENT") warning("Could not record scan findings.");
+  }
+}
 async function finalize2(root, state) {
   setOutput("status", "failed");
   const dir = (0, import_node_path3.join)(root, "private");
@@ -40165,7 +40202,9 @@ async function finalize2(root, state) {
   }
   const safe = sanitizeReport(result, diagnostics);
   const view = markdownData(safe.result, safe.diagnostics);
-  const md = await renderResult(dir, state, view.diagnostics, view.result, locationLinks(result, state));
+  const findings = await allocateFindings(dir, safe.result);
+  const ids = findings.map(({ id }) => id);
+  const md = await renderResult(dir, state, view.diagnostics, view.result, locationLinks(result, state), ids);
   await (0, import_promises3.writeFile)((0, import_node_path3.join)(root, "report/report.md"), md, { mode: 384 });
   if (safe.result) {
     await (0, import_promises3.writeFile)((0, import_node_path3.join)(root, "report/result.json"), JSON.stringify(safe.result, null, 2), { mode: 384 });
@@ -40177,6 +40216,7 @@ async function finalize2(root, state) {
     commit: state.scope.commit,
     base: state.scope.base,
     scan_type: state.scope.scanType,
+    finding_ids: ids,
     skill: { version: state.skillVersion, sha256: state.skillHash },
     scope: {
       files: state.scope.files.map(({ path }) => redact(path)),
@@ -40210,6 +40250,7 @@ async function main() {
   if (phase === "install") return install(root, state);
   if (phase === "run") return run(root, state);
   if (phase === "metrics") return sendMetrics(root, state);
+  if (phase === "findings") return sendFindings(root, state);
   if (phase === "finalize") return finalize2(root, state);
   throw new Error("Unknown phase.");
 }

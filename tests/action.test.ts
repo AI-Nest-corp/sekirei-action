@@ -14,6 +14,11 @@ test("Action pins dependencies, always cleans up, and scopes credentials", () =>
   assert.match(metrics.if, /always\(\)/);
   assert.ok(metrics.env["INPUT_API-KEY"]);
   assert.equal(metrics.env["INPUT_AI-API-KEY"], undefined);
+  const findings = action.runs.steps.find((s: { name: string }) => s.name === "Record scan findings");
+  assert.match(findings.if, /always\(\)/);
+  assert.ok(findings.env["INPUT_API-KEY"]);
+  assert.equal(findings.env["INPUT_AI-API-KEY"], undefined);
+  assert.equal(findings.env["INPUT_GITHUB-TOKEN"], undefined);
   const notify = action.runs.steps.find((s: { id: string }) => s.id === "notify");
   assert.match(notify.if, /always\(\)/);
   assert.equal(notify.env["SEKIREI_SCAN_OUTCOME"], "${{ steps.finalize.outcome }}");

@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Agent, Repository, ScanType } from "../types.js";
 import type { ScanMetrics } from "../agents/metrics.js";
 
-export const SKILL_VERSION = "0.4.0";
+export const SKILL_VERSION = "0.5.0";
 export const ACTION_VERSION = "v1.1.0";
 export const sha256 = (content: Buffer | string) => createHash("sha256").update(content).digest("hex");
 export function apiEndpoint(raw: string): URL {
@@ -127,6 +127,21 @@ export async function recordExecutionMetrics(input: { url: string; key: string; 
   const id = z.uuid().parse(input.executionId);
   const endpoint = new URL("/api/v1/executions/" + id + "/metrics", apiEndpoint(input.url));
   const response = await sendWithRetry("PUT", endpoint, input.key, JSON.stringify(input.metrics), null, deps);
+  await response.body?.cancel();
+}
+
+export interface ExecutionFinding {
+  id: string;
+  cwe_ids: number[];
+  cvss_score: number;
+}
+
+export async function recordExecutionFindings(input: { url: string; key: string; executionId: string; findings: ExecutionFinding[] },
+  deps = defaults): Promise<void> {
+  const id = z.uuid().parse(input.executionId);
+  const endpoint = new URL("/api/v1/executions/" + id + "/findings", apiEndpoint(input.url));
+  const findings = input.findings.map(({ id, cwe_ids, cvss_score }) => ({ id, cwe_ids, cvss_score }));
+  const response = await sendWithRetry("PUT", endpoint, input.key, JSON.stringify({ findings }), null, deps);
   await response.body?.cancel();
 }
 

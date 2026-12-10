@@ -116,6 +116,15 @@ runs:
         INPUT_API-URL: ${{ inputs.api-url }}
         INPUT_API-KEY: ${{ inputs.api-key }}
       run: node "$SEKIREI_ACTION_PATH/dist/main.cjs" metrics
+    - name: Record scan findings
+      if: always() && steps.prepare.outputs.ready == 'true'
+      shell: bash
+      env:
+        SEKIREI_ACTION_PATH: ${{ github.action_path }}
+        SEKIREI_STATE_DIR: ${{ steps.prepare.outputs.state-dir }}
+        INPUT_API-URL: ${{ inputs.api-url }}
+        INPUT_API-KEY: ${{ inputs.api-key }}
+      run: node "$SEKIREI_ACTION_PATH/dist/main.cjs" findings
     - name: Clean up
       if: always() && steps.prepare.outputs.state-dir != ''
       shell: bash

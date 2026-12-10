@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acquireExecution, apiEndpoint, completeExecution, downloadArtifact, newerActionRelease, recordExecutionMetrics, sha256 } from "../src/api/client.js";
+import { acquireExecution, apiEndpoint, completeExecution, downloadArtifact, newerActionRelease, recordExecutionFindings, recordExecutionMetrics, sha256 } from "../src/api/client.js";
 
 const key = "private-test-key";
 const input = { url: "https://api.example.com", key, idempotencyKey: "b69dfae1-abcd-4abc-8abc-abcd12345678",
@@ -13,7 +13,7 @@ const payload = () => ({ execution: {
   scan_type: "diff", credits: 1, reserved_at: "2030-01-01T00:00:00Z",
   expires_at: "2030-01-01T02:00:00Z", state: "reserved", reason: null,
 }, artifact: {
-  skill_id: "security-scan", version: "0.4.0", agent: "codex", target: "linux-amd64", format: "binary",
+  skill_id: "security-scan", version: "0.5.0", agent: "codex", target: "linux-amd64", format: "binary",
   size_bytes: binary.length, sha256: sha256(binary), entrypoint: "sekirei-cli",
   download_url: "https://storage.googleapis.com/private?signature=secret", download_expires_at: "2030-01-01T00:10:00Z",
 } });
@@ -32,7 +32,7 @@ test("retries a lost acquisition response with one request and idempotency key",
   assert.equal(new Headers(requests[0].headers).get("Idempotency-Key"), input.idempotencyKey);
   assert.equal(new Headers(requests[1].headers).get("Idempotency-Key"), input.idempotencyKey);
   const body = JSON.parse(String(requests[0].body));
-  assert.deepEqual(body.skill, { id: "security-scan", version: "0.4.0", agent: "codex", os: "linux", arch: "amd64" });
+  assert.deepEqual(body.skill, { id: "security-scan", version: "0.5.0", agent: "codex", os: "linux", arch: "amd64" });
   assert.deepEqual(body.client, { name: "sekirei-action", version: "v1.1.0" });
   assert.equal(body.head_commit, input.head);
   assert.equal(body.base_commit, input.base);
@@ -106,4 +106,19 @@ test("update advice uses only newer published stable releases and fails open", a
   assert.equal(await newerActionRelease(release("v1.0.1")), null);
   assert.equal(await newerActionRelease(release("v1.2.0-rc1")), null);
   assert.equal(await newerActionRelease((async () => { throw new Error("offline"); }) as typeof fetch), null);
+});
+
+test("findings retry the same UUIDs and send only the storage contract", async () => {
+  const bodies: unknown[] = [];
+  const findings = [{ id: "5ff45f4d-9dda-4b15-a3b5-47f502ebdea2", cwe_ids: [209, 20], cvss_score: -1 }];
+  const executionId = payload().execution.execution_id;
+  const fake = (async (url: URL, init: RequestInit) => {
+    assert.equal(url.pathname, `/api/v1/executions/${executionId}/findings`);
+    assert.equal(init.method, "PUT");
+    bodies.push(JSON.parse(init.body as string));
+    return bodies.length === 1 ? new Response(null, { status: 503 }) : new Response(null, { status: 204 });
+  }) as typeof fetch;
+  const findingsWithExtra = findings.map((finding) => ({ ...finding, repository: "owner/repo", description: "kept in GitHub" }));
+  await recordExecutionFindings({ url: input.url, key, executionId, findings: findingsWithExtra }, deps(fake));
+  assert.deepEqual(bodies, [{ findings }, { findings }]);
 });

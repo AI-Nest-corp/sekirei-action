@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, mkdir, readFile, writeFile, rm, realpath } from "node:fs/promises";
 import { join, resolve, dirname, basename } from "node:path";
 import { z } from "zod";
-import { apiEndpoint, acquireExecution, completeExecution, downloadArtifact, newerActionRelease, recordExecutionMetrics } from "./api/client.js";
+import { apiEndpoint, acquireExecution, completeExecution, downloadArtifact, newerActionRelease, recordExecutionFindings, recordExecutionMetrics } from "./api/client.js";
 import { capture, InvalidModelOutput, runAgent, versions } from "./agents/cli.js";
 import { publishComment } from "./ci/github.js";
 import { collectScope } from "./scan/scope.js";
@@ -11,6 +11,7 @@ import { commentBody, locationLinks, markdownData, redact, sanitizeReport } from
 import { failure, generateResult, modelSchema, renderResult, skillMetadata, validateModelOutput } from "./scan/output.js";
 import type { Diagnostics, Result } from "./scan/output.js";
 import type { State } from "./types.js";
+import type { ExecutionFinding } from "./api/client.js";
 import type { ScanMetrics } from "./agents/metrics.js";
 
 const input = (name: string, required = true) => core.getInput(name, { required });
@@ -130,6 +131,37 @@ async function sendMetrics(root: string, state: State) {
     if ((error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") core.warning("Could not record scan metrics.");
   }
 }
+async function allocateFindings(dir: string, result: Result | null): Promise<ExecutionFinding[]> {
+  const values = (result?.vulnerabilities ?? []).map((finding) => ({
+    cwe_ids: finding.cwe_ids, cvss_score: finding.cvss_score,
+  }));
+  if (!values.length) return [];
+  const path = join(dir, "findings.json");
+  const findings = values.map((value) => ({ id: randomUUID(), ...value }));
+  try {
+    await writeFile(path, JSON.stringify(findings), { mode: 0o600, flag: "wx" });
+    return findings;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    const stored = JSON.parse(await readFile(path, "utf8")) as ExecutionFinding[];
+    if (stored.length !== values.length || !stored.every((finding, i) =>
+      finding.cvss_score === values[i].cvss_score && finding.cwe_ids.length === values[i].cwe_ids.length &&
+      finding.cwe_ids.every((id, index) => id === values[i].cwe_ids[index])))
+      throw new Error("The findings changed after IDs were allocated for this execution.");
+    return stored;
+  }
+}
+
+async function sendFindings(root: string, state: State) {
+  const key = input("api-key"); core.setSecret(key);
+  try {
+    const raw = await readFile(join(root, "private/findings.json"), "utf8");
+    await recordExecutionFindings({ url: input("api-url"), key, executionId: state.executionId, findings: JSON.parse(raw) as ExecutionFinding[] });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") core.warning("Could not record scan findings.");
+  }
+}
+
 async function finalize(root: string, state: State) {
   core.setOutput("status", "failed");
   const dir = join(root, "private");
@@ -151,7 +183,9 @@ async function finalize(root: string, state: State) {
   }
   const safe = sanitizeReport(result, diagnostics);
   const view = markdownData(safe.result, safe.diagnostics);
-  const md = await renderResult(dir, state, view.diagnostics, view.result, locationLinks(result, state));
+  const findings = await allocateFindings(dir, safe.result);
+  const ids = findings.map(({ id }) => id);
+  const md = await renderResult(dir, state, view.diagnostics, view.result, locationLinks(result, state), ids);
   await writeFile(join(root, "report/report.md"), md, { mode: 0o600 });
   if (safe.result) {
     await writeFile(join(root, "report/result.json"), JSON.stringify(safe.result, null, 2), { mode: 0o600 });
@@ -159,7 +193,7 @@ async function finalize(root: string, state: State) {
   }
   await writeFile(join(root, "report/report.json"), JSON.stringify({
     execution_id: state.executionId, repository: state.repository, commit: state.scope.commit, base: state.scope.base,
-    scan_type: state.scope.scanType, skill: { version: state.skillVersion, sha256: state.skillHash },
+    scan_type: state.scope.scanType, finding_ids: ids, skill: { version: state.skillVersion, sha256: state.skillHash },
     scope: {
       files: state.scope.files.map(({ path }) => redact(path)),
       omitted: state.scope.omitted.map(({ path, reason }) => ({ path: redact(path), reason })),
@@ -189,6 +223,7 @@ async function main() {
   if (phase === "install") return install(root, state);
   if (phase === "run") return run(root, state);
   if (phase === "metrics") return sendMetrics(root, state);
+  if (phase === "findings") return sendFindings(root, state);
   if (phase === "finalize") return finalize(root, state);
   throw new Error("Unknown phase.");
 }
