@@ -5,8 +5,8 @@ branding:
   color: blue
 inputs:
   api-url:
-    description: Sekirei API origin (override only for development).
-    default: https://dev-api.sekirei.ai
+    description: Sekirei API origin.
+    required: true
   api-key:
     description: Sekirei API key.
     required: true
@@ -39,7 +39,7 @@ outputs:
     value: ${{ steps.finalize.outputs.findings-count || steps.prepare.outputs.findings-count }}
   status:
     description: completed, skipped, or failed (including incomplete analysis).
-    value: ${{ steps.upload.outcome == 'failure' && 'failed' || steps.finalize.outputs.status || steps.prepare.outputs.status }}
+    value: ${{ (steps.upload.outcome == 'failure' || steps.notify.outcome == 'failure') && 'failed' || steps.finalize.outputs.status || steps.prepare.outputs.status }}
 runs:
   using: composite
   steps:
@@ -85,8 +85,6 @@ runs:
         SEKIREI_ACTION_PATH: ${{ github.action_path }}
         SEKIREI_STATE_DIR: ${{ steps.prepare.outputs.state-dir }}
         SEKIREI_AGENT_OUTCOME: ${{ steps.agent.outcome }}
-        INPUT_API-URL: ${{ inputs.api-url }}
-        INPUT_API-KEY: ${{ inputs.api-key }}
         INPUT_GITHUB-TOKEN: ${{ inputs.github-token }}
       run: node "$SEKIREI_ACTION_PATH/dist/main.cjs" finalize
     - name: Upload validated reports
@@ -98,6 +96,17 @@ runs:
         path: ${{ steps.prepare.outputs.report-path }}
         if-no-files-found: ignore
         retention-days: 7
+    - name: Record execution result
+      id: notify
+      if: always() && steps.prepare.outputs.execution-id != ''
+      shell: bash
+      env:
+        SEKIREI_ACTION_PATH: ${{ github.action_path }}
+        SEKIREI_EXECUTION_ID: ${{ steps.prepare.outputs.execution-id }}
+        SEKIREI_SCAN_OUTCOME: ${{ steps.finalize.outcome }}
+        INPUT_API-URL: ${{ inputs.api-url }}
+        INPUT_API-KEY: ${{ inputs.api-key }}
+      run: node "$SEKIREI_ACTION_PATH/dist/main.cjs" notify
     - name: Clean up
       if: always() && steps.prepare.outputs.state-dir != ''
       shell: bash
