@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acquireExecution, apiEndpoint, completeExecution, downloadArtifact, newerActionRelease, sha256 } from "../src/api/client.js";
+import { acquireExecution, apiEndpoint, completeExecution, downloadArtifact, newerActionRelease, recordExecutionMetrics, sha256 } from "../src/api/client.js";
 
 const key = "private-test-key";
 const input = { url: "https://api.example.com", key, idempotencyKey: "b69dfae1-abcd-4abc-8abc-abcd12345678",
@@ -69,6 +69,22 @@ test("completion retries and sends only the result", async () => {
   assert.equal(requests[0].body, '{"result":"failed"}');
   assert.equal(requests[0].body, requests[1].body);
   assert.match(urls[0], /\/api\/v1\/executions\/[^/]+\/completion$/);
+});
+test("metrics retries use the same execution ID and omit unavailable values", async () => {
+  const requests: RequestInit[] = [];
+  const executionId = payload().execution.execution_id;
+  const fake = (async (url: URL, init: RequestInit) => {
+    assert.equal(url.pathname, `/api/v1/executions/${executionId}/metrics`);
+    requests.push(init);
+    return requests.length === 1 ? new Response(null, { status: 503 }) : Response.json({});
+  }) as typeof fetch;
+  await recordExecutionMetrics({ url: input.url, key, executionId, metrics: { duration_ms: 123, output_tokens: 0 } }, deps(fake));
+  assert.equal(requests.length, 2);
+  for (const request of requests) {
+    assert.equal(request.method, "PUT");
+    assert.deepEqual(JSON.parse(String(request.body)), { duration_ms: 123, output_tokens: 0 });
+    assert.equal(request.redirect, "error");
+  }
 });
 test("downloads only exact binary bytes without redirects", async () => {
   const result = await acquireExecution(input, deps((async () => Response.json(payload())) as typeof fetch));

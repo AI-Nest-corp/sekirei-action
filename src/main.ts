@@ -3,12 +3,13 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, mkdir, readFile, writeFile, rm, realpath } from "node:fs/promises";
 import { join, resolve, dirname, basename } from "node:path";
 import { z } from "zod";
-import { apiEndpoint, acquireExecution, completeExecution, downloadArtifact, newerActionRelease } from "./api/client.js";
+import { apiEndpoint, acquireExecution, completeExecution, downloadArtifact, newerActionRelease, recordExecutionMetrics } from "./api/client.js";
 import { capture, runAgent, versions } from "./agents/cli.js";
 import { publishComment } from "./ci/github.js";
 import { collectScope } from "./scan/scope.js";
 import { commentBody, incompleteMessage, jsonSchema, markdown, redact, validateReport } from "./report/index.js";
 import type { State } from "./types.js";
+import type { ScanMetrics } from "./agents/metrics.js";
 
 const input = (name: string, required = true) => core.getInput(name, { required });
 const env = (name: string) => { const value = process.env[name]; if (!value) throw new Error(`${name} is required.`); return value; };
@@ -98,8 +99,27 @@ async function install(root: string, state: State) {
 }
 async function run(root: string, state: State) {
   const key = input("ai-api-key"); core.setSecret(key);
-  const result = await runAgent(state.agent, join(root, "private"), state.model, key, state.timeout * 60_000);
-  await writeFile(join(root, "private/result-normalized.json"), JSON.stringify(result), { mode: 0o600 });
+  const dir = join(root, "private");
+  let metrics: ScanMetrics | undefined;
+  try {
+    const result = await runAgent(state.agent, dir, state.model, key, state.timeout * 60_000, (observed) => { metrics = observed; });
+    await writeFile(join(dir, "result-normalized.json"), JSON.stringify(result), { mode: 0o600 });
+  } finally {
+    if (metrics) {
+      await writeFile(join(dir, "metrics.json"), JSON.stringify(metrics), { mode: 0o600 })
+        .catch(() => core.warning("Could not save scan metrics."));
+    }
+  }
+}
+
+async function sendMetrics(root: string, state: State) {
+  const key = input("api-key"); core.setSecret(key);
+  try {
+    const raw = await readFile(join(root, "private/metrics.json"), "utf8");
+    await recordExecutionMetrics({ url: input("api-url"), key, executionId: state.executionId, metrics: JSON.parse(raw) as ScanMetrics });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") core.warning("Could not record scan metrics.");
+  }
 }
 async function finalize(root: string, state: State) {
   core.setOutput("status", "failed");
@@ -137,6 +157,7 @@ async function main() {
   const state = JSON.parse(await readFile(join(root, "private/state.json"), "utf8")) as State;
   if (phase === "install") return install(root, state);
   if (phase === "run") return run(root, state);
+  if (phase === "metrics") return sendMetrics(root, state);
   if (phase === "finalize") return finalize(root, state);
   throw new Error("Unknown phase.");
 }
