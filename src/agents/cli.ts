@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Agent } from "../types.js";
+import { metricsFromOutput, type ScanMetrics } from "./metrics.js";
 
 export const versions = { claude: "2.1.323", codex: "0.168.0" } as const;
 export function command(agent: Agent, dir: string, model: string) {
@@ -13,18 +14,21 @@ export function command(agent: Agent, dir: string, model: string) {
   };
   return {
     executable: process.execPath,
-    args: [join(tooling, "@openai/codex/bin/codex.js"), "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
+    args: [join(tooling, "@openai/codex/bin/codex.js"), "exec", "--json", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
       "--sandbox", "read-only", "-c", "features.shell_tool=false", "-c", "features.multi_agent=false", "-c", 'web_search="disabled"',
       "--output-schema", join(dir, "schema.json"), "--output-last-message", join(dir, "result.json"), ...(model ? ["--model", model] : []), "-"],
   };
 }
 export function capture(executable: string, args: string[], options: {
   cwd: string; env: NodeJS.ProcessEnv; input?: string; timeout: number;
+  onComplete?: (stdout: string, durationMs: number) => void;
 }): Promise<string> {
   return new Promise((resolve, reject) => {
+    const startedAt = performance.now();
     const child = spawn(executable, args, { cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"], detached: true });
     const chunks: Buffer[] = [];
-    let bytes = 0, failure: string | undefined;
+    let bytes = 0, failure: string | undefined, started = false;
+    child.once("spawn", () => { started = true; });
     const stop = (reason: string) => {
       failure = reason;
       if (child.pid) { try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); } }
@@ -39,14 +43,17 @@ export function capture(executable: string, args: string[], options: {
     child.on("error", () => { clearTimeout(timer); reject(new Error("Could not start the selected CLI.")); });
     child.on("close", (code) => {
       clearTimeout(timer);
+      const output = Buffer.concat(chunks).toString("utf8");
+      if (started) options.onComplete?.(output, Math.round(performance.now() - startedAt));
       if (failure || code !== 0) reject(new Error(failure ?? `Selected CLI failed (exit ${code}). Check provider credentials, model access and quota.`));
-      else resolve(Buffer.concat(chunks).toString("utf8"));
+      else resolve(output);
     });
     child.stdin.on("error", () => {});
     child.stdin.end(options.input ?? "");
   });
 }
-export async function runAgent(agent: Agent, dir: string, model: string, key: string, timeout: number) {
+export async function runAgent(agent: Agent, dir: string, model: string, key: string, timeout: number,
+  observe: (metrics: ScanMetrics) => void) {
   const cwd = join(dir, "isolated");
   await mkdir(cwd, { recursive: true });
   const spec = command(agent, dir, model);
@@ -59,6 +66,7 @@ export async function runAgent(agent: Agent, dir: string, model: string, key: st
   } else env.CODEX_API_KEY = key;
   const output = await capture(spec.executable, spec.args, {
     cwd, env, input: await readFile(join(dir, "prompt.txt"), "utf8"), timeout,
+    onComplete: (stdout, duration) => observe(metricsFromOutput(agent, stdout, duration)),
   });
   try {
     if (agent === "claude") {

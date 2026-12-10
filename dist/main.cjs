@@ -1011,16 +1011,16 @@ var require_util = __commonJS({
     function isStream(obj) {
       return obj && typeof obj === "object" && typeof obj.pipe === "function" && typeof obj.on === "function";
     }
-    function isBlobLike(object2) {
-      if (object2 === null) {
+    function isBlobLike(object3) {
+      if (object3 === null) {
         return false;
-      } else if (object2 instanceof Blob2) {
+      } else if (object3 instanceof Blob2) {
         return true;
-      } else if (typeof object2 !== "object") {
+      } else if (typeof object3 !== "object") {
         return false;
       } else {
-        const sTag = object2[Symbol.toStringTag];
-        return (sTag === "Blob" || sTag === "File") && ("stream" in object2 && typeof object2.stream === "function" || "arrayBuffer" in object2 && typeof object2.arrayBuffer === "function");
+        const sTag = object3[Symbol.toStringTag];
+        return (sTag === "Blob" || sTag === "File") && ("stream" in object3 && typeof object3.stream === "function" || "arrayBuffer" in object3 && typeof object3.arrayBuffer === "function");
       }
     }
     function buildURL(url2, queryParams) {
@@ -1302,8 +1302,8 @@ var require_util = __commonJS({
         }
       );
     }
-    function isFormDataLike(object2) {
-      return object2 && typeof object2 === "object" && typeof object2.append === "function" && typeof object2.delete === "function" && typeof object2.get === "function" && typeof object2.getAll === "function" && typeof object2.has === "function" && typeof object2.set === "function" && object2[Symbol.toStringTag] === "FormData";
+    function isFormDataLike(object3) {
+      return object3 && typeof object3 === "object" && typeof object3.append === "function" && typeof object3.delete === "function" && typeof object3.get === "function" && typeof object3.getAll === "function" && typeof object3.has === "function" && typeof object3.set === "function" && object3[Symbol.toStringTag] === "FormData";
     }
     function addAbortListener(signal, listener) {
       if ("addEventListener" in signal) {
@@ -4136,8 +4136,8 @@ var require_util2 = __commonJS({
       }
       return "allowed";
     }
-    function isErrorLike(object2) {
-      return object2 instanceof Error || (object2?.constructor?.name === "Error" || object2?.constructor?.name === "DOMException");
+    function isErrorLike(object3) {
+      return object3 instanceof Error || (object3?.constructor?.name === "Error" || object3?.constructor?.name === "DOMException");
     }
     function isValidReasonPhrase(statusText) {
       for (let i = 0; i < statusText.length; ++i) {
@@ -4562,7 +4562,7 @@ var require_util2 = __commonJS({
         return new FastIterableIterator(target, kind);
       };
     }
-    function iteratorMixin(name, object2, kInternalIterator, keyIndex = 0, valueIndex = 1) {
+    function iteratorMixin(name, object3, kInternalIterator, keyIndex = 0, valueIndex = 1) {
       const makeIterator = createIterator(name, kInternalIterator, keyIndex, valueIndex);
       const properties = {
         keys: {
@@ -4570,7 +4570,7 @@ var require_util2 = __commonJS({
           enumerable: true,
           configurable: true,
           value: function keys() {
-            webidl.brandCheck(this, object2);
+            webidl.brandCheck(this, object3);
             return makeIterator(this, "key");
           }
         },
@@ -4579,7 +4579,7 @@ var require_util2 = __commonJS({
           enumerable: true,
           configurable: true,
           value: function values() {
-            webidl.brandCheck(this, object2);
+            webidl.brandCheck(this, object3);
             return makeIterator(this, "value");
           }
         },
@@ -4588,7 +4588,7 @@ var require_util2 = __commonJS({
           enumerable: true,
           configurable: true,
           value: function entries() {
-            webidl.brandCheck(this, object2);
+            webidl.brandCheck(this, object3);
             return makeIterator(this, "key+value");
           }
         },
@@ -4597,7 +4597,7 @@ var require_util2 = __commonJS({
           enumerable: true,
           configurable: true,
           value: function forEach(callbackfn, thisArg = globalThis) {
-            webidl.brandCheck(this, object2);
+            webidl.brandCheck(this, object3);
             webidl.argumentLengthCheck(arguments, 1, `${name}.forEach`);
             if (typeof callbackfn !== "function") {
               throw new TypeError(
@@ -4610,7 +4610,7 @@ var require_util2 = __commonJS({
           }
         }
       };
-      return Object.defineProperties(object2.prototype, {
+      return Object.defineProperties(object3.prototype, {
         ...properties,
         [Symbol.iterator]: {
           writable: true,
@@ -5010,8 +5010,8 @@ var require_file = __commonJS({
       }
     };
     webidl.converters.Blob = webidl.interfaceConverter(Blob2);
-    function isFileLike(object2) {
-      return object2 instanceof File2 || object2 && (typeof object2.stream === "function" || typeof object2.arrayBuffer === "function") && object2[Symbol.toStringTag] === "File";
+    function isFileLike(object3) {
+      return object3 instanceof File2 || object3 && (typeof object3.stream === "function" || typeof object3.arrayBuffer === "function") && object3[Symbol.toStringTag] === "File";
     }
     module2.exports = { FileLike, isFileLike };
   }
@@ -5459,12 +5459,12 @@ var require_body = __commonJS({
         }
       });
     }
-    function extractBody(object2, keepalive = false) {
+    function extractBody(object3, keepalive = false) {
       let stream = null;
-      if (object2 instanceof ReadableStream) {
-        stream = object2;
-      } else if (isBlobLike(object2)) {
-        stream = object2.stream();
+      if (object3 instanceof ReadableStream) {
+        stream = object3;
+      } else if (isBlobLike(object3)) {
+        stream = object3.stream();
       } else {
         stream = new ReadableStream({
           async pull(controller) {
@@ -5484,17 +5484,17 @@ var require_body = __commonJS({
       let source = null;
       let length = null;
       let type = null;
-      if (typeof object2 === "string") {
-        source = object2;
+      if (typeof object3 === "string") {
+        source = object3;
         type = "text/plain;charset=UTF-8";
-      } else if (object2 instanceof URLSearchParams) {
-        source = object2.toString();
+      } else if (object3 instanceof URLSearchParams) {
+        source = object3.toString();
         type = "application/x-www-form-urlencoded;charset=UTF-8";
-      } else if (isArrayBuffer(object2)) {
-        source = new Uint8Array(object2.slice());
-      } else if (ArrayBuffer.isView(object2)) {
-        source = new Uint8Array(object2.buffer.slice(object2.byteOffset, object2.byteOffset + object2.byteLength));
-      } else if (util.isFormDataLike(object2)) {
+      } else if (isArrayBuffer(object3)) {
+        source = new Uint8Array(object3.slice());
+      } else if (ArrayBuffer.isView(object3)) {
+        source = new Uint8Array(object3.buffer.slice(object3.byteOffset, object3.byteOffset + object3.byteLength));
+      } else if (util.isFormDataLike(object3)) {
         const boundary = `----formdata-undici-0${`${random(1e11)}`.padStart(11, "0")}`;
         const prefix = `--${boundary}\r
 Content-Disposition: form-data`;
@@ -5504,7 +5504,7 @@ Content-Disposition: form-data`;
         const rn = new Uint8Array([13, 10]);
         length = 0;
         let hasUnknownSizeValue = false;
-        for (const [name, value] of object2) {
+        for (const [name, value] of object3) {
           if (typeof value === "string") {
             const chunk2 = textEncoder.encode(prefix + `; name="${escape2(normalizeLinefeeds(name))}"\r
 \r
@@ -5532,7 +5532,7 @@ Content-Type: ${value.type || "application/octet-stream"}\r
         if (hasUnknownSizeValue) {
           length = null;
         }
-        source = object2;
+        source = object3;
         action = async function* () {
           for (const part of blobParts) {
             if (part.stream) {
@@ -5543,22 +5543,22 @@ Content-Type: ${value.type || "application/octet-stream"}\r
           }
         };
         type = `multipart/form-data; boundary=${boundary}`;
-      } else if (isBlobLike(object2)) {
-        source = object2;
-        length = object2.size;
-        if (object2.type) {
-          type = object2.type;
+      } else if (isBlobLike(object3)) {
+        source = object3;
+        length = object3.size;
+        if (object3.type) {
+          type = object3.type;
         }
-      } else if (typeof object2[Symbol.asyncIterator] === "function") {
+      } else if (typeof object3[Symbol.asyncIterator] === "function") {
         if (keepalive) {
           throw new TypeError("keepalive");
         }
-        if (util.isDisturbed(object2) || object2.locked) {
+        if (util.isDisturbed(object3) || object3.locked) {
           throw new TypeError(
             "Response body object should not be disturbed or locked"
           );
         }
-        stream = object2 instanceof ReadableStream ? object2 : ReadableStreamFrom(object2);
+        stream = object3 instanceof ReadableStream ? object3 : ReadableStreamFrom(object3);
       }
       if (typeof source === "string" || util.isBuffer(source)) {
         length = Buffer.byteLength(source);
@@ -5567,7 +5567,7 @@ Content-Type: ${value.type || "application/octet-stream"}\r
         let iterator;
         stream = new ReadableStream({
           async start() {
-            iterator = action(object2)[Symbol.asyncIterator]();
+            iterator = action(object3)[Symbol.asyncIterator]();
           },
           async pull(controller) {
             const { value, done } = await iterator.next();
@@ -5595,12 +5595,12 @@ Content-Type: ${value.type || "application/octet-stream"}\r
       const body = { stream, source, length };
       return [body, type];
     }
-    function safelyExtractBody(object2, keepalive = false) {
-      if (object2 instanceof ReadableStream) {
-        assert2(!util.isDisturbed(object2), "The body has already been consumed.");
-        assert2(!object2.locked, "The stream is locked.");
+    function safelyExtractBody(object3, keepalive = false) {
+      if (object3 instanceof ReadableStream) {
+        assert2(!util.isDisturbed(object3), "The body has already been consumed.");
+        assert2(!object3.locked, "The stream is locked.");
       }
-      return extractBody(object2, keepalive);
+      return extractBody(object3, keepalive);
     }
     function cloneBody(instance, body) {
       const [out1, out2] = body.stream.tee();
@@ -5680,12 +5680,12 @@ Content-Type: ${value.type || "application/octet-stream"}\r
     function mixinBody(prototype) {
       Object.assign(prototype.prototype, bodyMixinMethods(prototype));
     }
-    async function consumeBody(object2, convertBytesToJSValue, instance) {
-      webidl.brandCheck(object2, instance);
-      if (bodyUnusable(object2)) {
+    async function consumeBody(object3, convertBytesToJSValue, instance) {
+      webidl.brandCheck(object3, instance);
+      if (bodyUnusable(object3)) {
         throw new TypeError("Body is unusable: Body has already been read");
       }
-      throwIfAborted(object2[kState]);
+      throwIfAborted(object3[kState]);
       const promise2 = createDeferredPromise();
       const errorSteps = (error63) => promise2.reject(error63);
       const successSteps = (data) => {
@@ -5695,15 +5695,15 @@ Content-Type: ${value.type || "application/octet-stream"}\r
           errorSteps(e);
         }
       };
-      if (object2[kState].body == null) {
+      if (object3[kState].body == null) {
         successSteps(Buffer.allocUnsafe(0));
         return promise2.promise;
       }
-      await fullyReadBody(object2[kState].body, successSteps, errorSteps);
+      await fullyReadBody(object3[kState].body, successSteps, errorSteps);
       return promise2.promise;
     }
-    function bodyUnusable(object2) {
-      const body = object2[kState].body;
+    function bodyUnusable(object3) {
+      const body = object3[kState].body;
       return body != null && (body.stream.locked || util.isDisturbed(body.stream));
     }
     function parseJSONFromBytes(bytes) {
@@ -11234,11 +11234,11 @@ var require_pluralizer = __commonJS({
         this.singular = singular;
         this.plural = plural2;
       }
-      pluralize(count) {
-        const one = count === 1;
+      pluralize(count2) {
+        const one = count2 === 1;
         const keys = one ? singulars : plurals;
         const noun = one ? this.singular : this.plural;
-        return { ...keys, count, noun };
+        return { ...keys, count: count2, noun };
       }
     };
   }
@@ -11949,10 +11949,10 @@ var require_headers = __commonJS({
       while (j > i && isHTTPWhiteSpaceCharCode(potentialValue.charCodeAt(i))) ++i;
       return i === 0 && j === potentialValue.length ? potentialValue : potentialValue.substring(i, j);
     }
-    function fill(headers, object2) {
-      if (Array.isArray(object2)) {
-        for (let i = 0; i < object2.length; ++i) {
-          const header = object2[i];
+    function fill(headers, object3) {
+      if (Array.isArray(object3)) {
+        for (let i = 0; i < object3.length; ++i) {
+          const header = object3[i];
           if (header.length !== 2) {
             throw webidl.errors.exception({
               header: "Headers constructor",
@@ -11961,10 +11961,10 @@ var require_headers = __commonJS({
           }
           appendHeader(headers, header[0], header[1]);
         }
-      } else if (typeof object2 === "object" && object2 !== null) {
-        const keys = Object.keys(object2);
+      } else if (typeof object3 === "object" && object3 !== null) {
+        const keys = Object.keys(object3);
         for (let i = 0; i < keys.length; ++i) {
-          appendHeader(headers, keys[i], object2[keys[i]]);
+          appendHeader(headers, keys[i], object3[keys[i]]);
         }
       } else {
         throw webidl.errors.conversionFailed({
@@ -18657,15 +18657,15 @@ ${value}`;
           pos = 0;
         }
       }
-      discardLeadingBytes(count) {
-        while (count > 0 && this.lineChunkIndex < this.chunks.length) {
+      discardLeadingBytes(count2) {
+        while (count2 > 0 && this.lineChunkIndex < this.chunks.length) {
           const chunk = this.chunks[this.lineChunkIndex];
           const remaining = chunk.length - this.linePos;
-          if (count < remaining) {
-            this.linePos += count;
-            count = 0;
+          if (count2 < remaining) {
+            this.linePos += count2;
+            count2 = 0;
           } else {
-            count -= remaining;
+            count2 -= remaining;
             this.lineChunkIndex++;
             this.linePos = 0;
           }
@@ -19639,6 +19639,9 @@ function setFailed(message) {
 function error(message, properties = {}) {
   issueCommand("error", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
+function warning(message, properties = {}) {
+  issueCommand("warning", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+}
 function notice(message, properties = {}) {
   issueCommand("notice", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
@@ -20371,9 +20374,9 @@ function floatSafeRemainder(val, step) {
   return ratio - roundedRatio;
 }
 var EVALUATING = /* @__PURE__ */ Symbol("evaluating");
-function defineLazy(object2, key, getter) {
+function defineLazy(object3, key, getter) {
   let value = void 0;
-  Object.defineProperty(object2, key, {
+  Object.defineProperty(object3, key, {
     get() {
       if (value === EVALUATING) {
         return void 0;
@@ -20385,7 +20388,7 @@ function defineLazy(object2, key, getter) {
       return value;
     },
     set(v) {
-      Object.defineProperty(object2, key, {
+      Object.defineProperty(object3, key, {
         value: v
         // configurable: true,
       });
@@ -20875,14 +20878,14 @@ function codePointLength(str) {
   const units = str.length;
   if (!highSurrogate.test(str))
     return units;
-  let count = units;
+  let count2 = units;
   for (let i = 0; i < units - 1; i++) {
     if ((str.charCodeAt(i) & 64512) === 55296 && (str.charCodeAt(i + 1) & 64512) === 56320) {
-      count--;
+      count2--;
       i++;
     }
   }
-  return count;
+  return count2;
 }
 function getLengthableOrigin(input3) {
   if (Array.isArray(input3))
@@ -25265,8 +25268,8 @@ function az_default() {
 }
 
 // node_modules/zod/v4/locales/be.js
-function getBelarusianPlural(count, one, few, many) {
-  const absCount = Math.abs(count);
+function getBelarusianPlural(count2, one, few, many) {
+  const absCount = Math.abs(count2);
   const lastDigit = absCount % 10;
   const lastTwoDigits = absCount % 100;
   if (lastTwoDigits >= 11 && lastTwoDigits <= 19) {
@@ -27913,8 +27916,8 @@ function hu_default() {
 }
 
 // node_modules/zod/v4/locales/hy.js
-function getArmenianPlural(count, one, many) {
-  return Math.abs(count) === 1 ? one : many;
+function getArmenianPlural(count2, one, many) {
+  return Math.abs(count2) === 1 ? one : many;
 }
 function withDefiniteArticle(word) {
   if (!word)
@@ -30652,8 +30655,8 @@ function ro_default() {
 }
 
 // node_modules/zod/v4/locales/ru.js
-function getRussianPlural(count, one, few, many) {
-  const absCount = Math.abs(count);
+function getRussianPlural(count2, one, few, many) {
+  const absCount = Math.abs(count2);
   const lastDigit = absCount % 10;
   const lastTwoDigits = absCount % 100;
   if (lastTwoDigits >= 11 && lastTwoDigits <= 19) {
@@ -35500,8 +35503,8 @@ function foldObjects(members2) {
   }
   const properties = {};
   const required2 = /* @__PURE__ */ new Set();
-  for (const object2 of objects) {
-    for (const key in object2.properties) {
+  for (const object3 of objects) {
+    for (const key in object3.properties) {
       if (Object.prototype.hasOwnProperty.call(properties, key))
         continue;
       const parts = [];
@@ -35515,18 +35518,18 @@ function foldObjects(members2) {
       const merged = parts.length === 1 ? parts[0] : foldObjects(parts) ?? { allOf: parts };
       assignProp(properties, key, merged);
     }
-    for (const key of object2.required ?? [])
+    for (const key of object3.required ?? [])
       required2.add(key);
   }
   const folded = { type: "object", properties };
   if (required2.size)
     folded.required = [...required2];
-  if (objects.every((object2) => object2.additionalProperties === false)) {
+  if (objects.every((object3) => object3.additionalProperties === false)) {
     folded.additionalProperties = false;
   } else {
     const constraints = [];
-    for (const object2 of objects) {
-      const constraint = undeclaredConstraint(object2);
+    for (const object3 of objects) {
+      const constraint = undeclaredConstraint(object3);
       if (constraint && !constraints.some((seen) => JSON.stringify(seen) === JSON.stringify(constraint)))
         constraints.push(constraint);
     }
@@ -39421,12 +39424,12 @@ async function readBounded(response, limit) {
 var FatalError = class extends Error {
 };
 var defaults = { fetch: globalThis.fetch, sleep: (ms) => new Promise((resolve2) => setTimeout(resolve2, ms)), now: Date.now };
-async function postWithRetry(url2, key, body, idempotencyKey, deps) {
+async function sendWithRetry(method, url2, key, body, idempotencyKey, deps) {
   for (let attempt = 0; attempt < 4; attempt++) {
     let wait = 1e3 * 2 ** attempt;
     try {
       const response = await deps.fetch(url2, {
-        method: "POST",
+        method,
         redirect: "error",
         signal: AbortSignal.timeout(3e4),
         headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", ...idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {} },
@@ -39460,7 +39463,7 @@ async function acquireExecution(input3, deps = defaults) {
   });
   let content;
   for (let attempt = 0; attempt < 4; attempt++) {
-    const response = await postWithRetry(apiEndpoint(input3.url), input3.key, body, input3.idempotencyKey, deps);
+    const response = await sendWithRetry("POST", apiEndpoint(input3.url), input3.key, body, input3.idempotencyKey, deps);
     try {
       content = await readBounded(response, 64 * 1024);
       break;
@@ -39502,7 +39505,13 @@ async function downloadArtifact(result, deps = defaults) {
 }
 async function completeExecution(input3, deps = defaults) {
   const endpoint = new URL("/api/v1/executions/" + input3.executionId + "/completion", apiEndpoint(input3.url));
-  const response = await postWithRetry(endpoint, input3.key, JSON.stringify({ result: input3.result }), null, deps);
+  const response = await sendWithRetry("POST", endpoint, input3.key, JSON.stringify({ result: input3.result }), null, deps);
+  await response.body?.cancel();
+}
+async function recordExecutionMetrics(input3, deps = defaults) {
+  const id = external_exports.uuid().parse(input3.executionId);
+  const endpoint = new URL("/api/v1/executions/" + id + "/metrics", apiEndpoint(input3.url));
+  const response = await sendWithRetry("PUT", endpoint, input3.key, JSON.stringify(input3.metrics), null, deps);
   await response.body?.cancel();
 }
 async function newerActionRelease(fetcher = globalThis.fetch) {
@@ -39535,6 +39544,49 @@ async function newerActionRelease(fetcher = globalThis.fetch) {
 var import_node_child_process = require("node:child_process");
 var import_promises = require("node:fs/promises");
 var import_node_path = require("node:path");
+
+// src/agents/metrics.ts
+var count = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : void 0;
+var object2 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : void 0;
+var modelID = /^[A-Za-z0-9._:/@-]{1,200}$/;
+function parseObject(raw) {
+  try {
+    return object2(JSON.parse(raw));
+  } catch {
+    return void 0;
+  }
+}
+function metricsFromOutput(agent, output2, duration3) {
+  const metrics = { duration_ms: duration3 };
+  if (agent === "claude") {
+    const result = parseObject(output2);
+    if (result?.type !== "result") return metrics;
+    const usage = object2(result.usage);
+    const input3 = count(usage?.input_tokens);
+    if (input3 !== void 0) {
+      const cacheRead = count(usage?.cache_read_input_tokens);
+      const cacheWrite = count(usage?.cache_creation_input_tokens);
+      metrics.input_tokens = count(input3 + (cacheRead ?? 0) + (cacheWrite ?? 0));
+    }
+    metrics.output_tokens = count(usage?.output_tokens);
+    const models = Object.keys(object2(result.modelUsage) ?? {}).filter((id) => modelID.test(id)).sort();
+    if (models.length && models.length <= 32) metrics.models = models;
+    const cost = result.total_cost_usd;
+    if (typeof cost === "number" && Number.isFinite(cost) && cost >= 0) metrics.estimated_cost_usd = cost;
+    return metrics;
+  }
+  for (const line of output2.split("\n")) {
+    const event = parseObject(line);
+    if (event?.type !== "turn.completed") continue;
+    const usage = object2(event.usage);
+    if (!usage) continue;
+    metrics.input_tokens = count(usage.input_tokens);
+    metrics.output_tokens = count(usage.output_tokens);
+  }
+  return metrics;
+}
+
+// src/agents/cli.ts
 var versions = { claude: "2.1.323", codex: "0.168.0" };
 function command(agent, dir, model) {
   const tooling = (0, import_node_path.join)(dir, "tooling/node_modules");
@@ -39563,6 +39615,7 @@ function command(agent, dir, model) {
     args: [
       (0, import_node_path.join)(tooling, "@openai/codex/bin/codex.js"),
       "exec",
+      "--json",
       "--ignore-user-config",
       "--ignore-rules",
       "--ephemeral",
@@ -39586,9 +39639,13 @@ function command(agent, dir, model) {
 }
 function capture(executable, args, options) {
   return new Promise((resolve2, reject) => {
+    const startedAt = performance.now();
     const child = (0, import_node_child_process.spawn)(executable, args, { cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"], detached: true });
     const chunks = [];
-    let bytes = 0, failure2;
+    let bytes = 0, failure2, started = false;
+    child.once("spawn", () => {
+      started = true;
+    });
     const stop = (reason) => {
       failure2 = reason;
       if (child.pid) {
@@ -39615,15 +39672,17 @@ function capture(executable, args, options) {
     });
     child.on("close", (code) => {
       clearTimeout(timer);
+      const output2 = Buffer.concat(chunks).toString("utf8");
+      if (started) options.onComplete?.(output2, Math.round(performance.now() - startedAt));
       if (failure2 || code !== 0) reject(new Error(failure2 ?? `Selected CLI failed (exit ${code}). Check provider credentials, model access and quota.`));
-      else resolve2(Buffer.concat(chunks).toString("utf8"));
+      else resolve2(output2);
     });
     child.stdin.on("error", () => {
     });
     child.stdin.end(options.input ?? "");
   });
 }
-async function runAgent(agent, dir, model, key, timeout) {
+async function runAgent(agent, dir, model, key, timeout, observe) {
   const cwd = (0, import_node_path.join)(dir, "isolated");
   await (0, import_promises.mkdir)(cwd, { recursive: true });
   const spec = command(agent, dir, model);
@@ -39637,7 +39696,8 @@ async function runAgent(agent, dir, model, key, timeout) {
     cwd,
     env: env2,
     input: await (0, import_promises.readFile)((0, import_node_path.join)(dir, "prompt.txt"), "utf8"),
-    timeout
+    timeout,
+    onComplete: (stdout, duration3) => observe(metricsFromOutput(agent, stdout, duration3))
   });
   try {
     if (agent === "claude") {
@@ -39973,8 +40033,28 @@ async function install(root, state) {
 async function run(root, state) {
   const key = input2("ai-api-key");
   setSecret(key);
-  const result = await runAgent(state.agent, (0, import_node_path2.join)(root, "private"), state.model, key, state.timeout * 6e4);
-  await (0, import_promises2.writeFile)((0, import_node_path2.join)(root, "private/result-normalized.json"), JSON.stringify(result), { mode: 384 });
+  const dir = (0, import_node_path2.join)(root, "private");
+  let metrics;
+  try {
+    const result = await runAgent(state.agent, dir, state.model, key, state.timeout * 6e4, (observed) => {
+      metrics = observed;
+    });
+    await (0, import_promises2.writeFile)((0, import_node_path2.join)(dir, "result-normalized.json"), JSON.stringify(result), { mode: 384 });
+  } finally {
+    if (metrics) {
+      await (0, import_promises2.writeFile)((0, import_node_path2.join)(dir, "metrics.json"), JSON.stringify(metrics), { mode: 384 }).catch(() => warning("Could not save scan metrics."));
+    }
+  }
+}
+async function sendMetrics(root, state) {
+  const key = input2("api-key");
+  setSecret(key);
+  try {
+    const raw = await (0, import_promises2.readFile)((0, import_node_path2.join)(root, "private/metrics.json"), "utf8");
+    await recordExecutionMetrics({ url: input2("api-url"), key, executionId: state.executionId, metrics: JSON.parse(raw) });
+  } catch (error63) {
+    if (error63?.code !== "ENOENT") warning("Could not record scan metrics.");
+  }
 }
 async function finalize2(root, state) {
   setOutput("status", "failed");
@@ -40019,6 +40099,7 @@ async function main() {
   const state = JSON.parse(await (0, import_promises2.readFile)((0, import_node_path2.join)(root, "private/state.json"), "utf8"));
   if (phase === "install") return install(root, state);
   if (phase === "run") return run(root, state);
+  if (phase === "metrics") return sendMetrics(root, state);
   if (phase === "finalize") return finalize2(root, state);
   throw new Error("Unknown phase.");
 }

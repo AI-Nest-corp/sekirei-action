@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Agent, Repository, ScanType } from "../types.js";
+import type { ScanMetrics } from "../agents/metrics.js";
 
 export const SKILL_VERSION = "0.3.0";
 export const ACTION_VERSION = "v1.1.0";
@@ -47,12 +48,12 @@ class FatalError extends Error {}
 export interface ClientDependencies { fetch: typeof fetch; sleep: (ms: number) => Promise<void>; now: () => number }
 const defaults: ClientDependencies = { fetch: globalThis.fetch, sleep: ms => new Promise(resolve => setTimeout(resolve, ms)), now: Date.now };
 
-async function postWithRetry(url: URL, key: string, body: string, idempotencyKey: string | null, deps: ClientDependencies): Promise<Response> {
+async function sendWithRetry(method: "POST" | "PUT", url: URL, key: string, body: string, idempotencyKey: string | null, deps: ClientDependencies): Promise<Response> {
   for (let attempt = 0; attempt < 4; attempt++) {
     let wait = 1000 * 2 ** attempt;
     try {
       const response = await deps.fetch(url, {
-        method: "POST", redirect: "error", signal: AbortSignal.timeout(30_000),
+        method, redirect: "error", signal: AbortSignal.timeout(30_000),
         headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) }, body,
       });
       if (response.ok) return response;
@@ -81,7 +82,7 @@ export async function acquireExecution(input: { url: string; key: string; idempo
   });
   let content: Buffer | undefined;
   for (let attempt = 0; attempt < 4; attempt++) {
-    const response = await postWithRetry(apiEndpoint(input.url), input.key, body, input.idempotencyKey, deps);
+    const response = await sendWithRetry("POST", apiEndpoint(input.url), input.key, body, input.idempotencyKey, deps);
     try {
       content = await readBounded(response, 64 * 1024);
       break;
@@ -117,7 +118,15 @@ export async function downloadArtifact(result: Acquisition, deps = defaults): Pr
 }
 export async function completeExecution(input: { url: string; key: string; executionId: string; result: "succeeded" | "failed" }, deps = defaults): Promise<void> {
   const endpoint = new URL("/api/v1/executions/" + input.executionId + "/completion", apiEndpoint(input.url));
-  const response = await postWithRetry(endpoint, input.key, JSON.stringify({ result: input.result }), null, deps);
+  const response = await sendWithRetry("POST", endpoint, input.key, JSON.stringify({ result: input.result }), null, deps);
+  await response.body?.cancel();
+}
+
+export async function recordExecutionMetrics(input: { url: string; key: string; executionId: string; metrics: ScanMetrics },
+  deps = defaults): Promise<void> {
+  const id = z.uuid().parse(input.executionId);
+  const endpoint = new URL("/api/v1/executions/" + id + "/metrics", apiEndpoint(input.url));
+  const response = await sendWithRetry("PUT", endpoint, input.key, JSON.stringify(input.metrics), null, deps);
   await response.body?.cancel();
 }
 
