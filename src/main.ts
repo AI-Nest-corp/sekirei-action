@@ -4,7 +4,6 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, realpath } from "node:fs/promi
 import { join, resolve, dirname, basename } from "node:path";
 import { z } from "zod";
 import { apiEndpoint, acquireExecution, completeExecution, downloadArtifact, newerActionRelease } from "./api/client.js";
-import { extractArchive } from "./archive/extract.js";
 import { capture, runAgent, versions } from "./agents/cli.js";
 import { publishComment } from "./ci/github.js";
 import { collectScope } from "./scan/scope.js";
@@ -62,11 +61,13 @@ async function prepare() {
   const result = await acquireExecution({ url, key, idempotencyKey, scanType, repository,
     head: scope.commit, base: scope.base, agent });
   core.setOutput("execution-id", result.execution.execution_id);
-  const archive = await downloadArtifact(result);
-  const skillDir = join(privateDir, "skill");
-  await mkdir(skillDir, { mode: 0o700 });
-  const skillPath = await extractArchive(archive, skillDir, result.artifact.version);
-  const skill = await readFile(skillPath, "utf8");
+  const binary = join(privateDir, "sekirei-cli");
+  await writeFile(binary, await downloadArtifact(result), { mode: 0o700, flag: "wx" });
+  const skillsDir = join(privateDir, "skills");
+  await capture(binary, ["skill", "install", "--package", "scan", "--provider", agent, "--dir", skillsDir], {
+    cwd: privateDir, env: { LANG: "C.UTF-8" }, timeout: 30_000,
+  });
+  const skill = await readFile(join(skillsDir, "security-scan", "SKILL.md"), "utf8");
   // Never log the skill. Masking the whole document would also mask shared
   // report headings and table delimiters in the GitHub job summary.
   const state: State = { agent, model, timeout, repository, pr: pr?.number ?? null, scope,
@@ -104,7 +105,7 @@ async function finalize(root: string, state: State) {
   core.setOutput("status", "failed");
   const dir = join(root, "private");
   if (env("SEKIREI_AGENT_OUTCOME") !== "success") throw new Error("AI analysis did not finish. The execution will be reported as failed.");
-  const report = validateReport(JSON.parse(await readFile(join(dir, "result-normalized.json"), "utf8")), state, await readFile(join(dir, "skill/SKILL.md"), "utf8"));
+  const report = validateReport(JSON.parse(await readFile(join(dir, "result-normalized.json"), "utf8")), state, await readFile(join(dir, "skills/security-scan/SKILL.md"), "utf8"));
   const safeReport = JSON.parse(redact(JSON.stringify(report)));
   const md = markdown(state, safeReport);
   await writeFile(join(root, "report/report.md"), md, { mode: 0o600 });

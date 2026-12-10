@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Agent, Repository, ScanType } from "../types.js";
 
-export const SKILL_VERSION = "0.1.0";
+export const SKILL_VERSION = "0.3.0";
 export const ACTION_VERSION = "v1.1.0";
 export const sha256 = (content: Buffer | string) => createHash("sha256").update(content).digest("hex");
 export function apiEndpoint(raw: string): URL {
@@ -19,9 +19,9 @@ const execution = z.strictObject({
 });
 const artifact = z.strictObject({
   skill_id: z.literal("security-scan"), version: z.literal(SKILL_VERSION), agent: z.enum(["codex", "claude"]),
-  target: z.enum(["common", "linux-amd64", "linux-arm64"]), format: z.literal("tar.gz"),
+  target: z.literal("linux-amd64"), format: z.literal("binary"),
   size_bytes: z.number().int().min(1).max(10 * 1024 * 1024), sha256: z.string().regex(/^[a-f0-9]{64}$/),
-  entrypoint: z.literal("SKILL.md"), download_url: z.url().nullable(),
+  entrypoint: z.literal("sekirei-cli"), download_url: z.url().nullable(),
   download_expires_at: z.iso.datetime({ offset: true }).nullable(),
 });
 const acquisition = z.strictObject({ execution, artifact });
@@ -104,12 +104,13 @@ export async function downloadArtifact(result: Acquisition, deps = defaults): Pr
   const raw = result.artifact.download_url;
   if (!raw) throw new FatalError("Artifact URL is unavailable.");
   const url = new URL(raw);
-  if (url.protocol !== "https:" || url.username || url.password || url.hash) throw new FatalError("Invalid artifact URL.");
+  if (url.origin !== "https://storage.googleapis.com" || url.username || url.password || url.hash || !url.search)
+    throw new FatalError("Invalid artifact URL.");
   let response: Response;
   try { response = await deps.fetch(url, { method: "GET", redirect: "error", signal: AbortSignal.timeout(60_000) }); }
   catch { throw new Error("Artifact download failed."); }
   if (!response.ok) { await response.body?.cancel(); throw new Error("Artifact download failed (HTTP " + response.status + ")."); }
-  const bytes = await readBounded(response, 10 * 1024 * 1024);
+  const bytes = await readBounded(response, result.artifact.size_bytes);
   if (bytes.length !== result.artifact.size_bytes || sha256(bytes) !== result.artifact.sha256)
     throw new FatalError("Artifact size or SHA-256 verification failed.");
   return bytes;

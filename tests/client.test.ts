@@ -6,15 +6,15 @@ const key = "private-test-key";
 const input = { url: "https://api.example.com", key, idempotencyKey: "b69dfae1-abcd-4abc-8abc-abcd12345678",
   scanType: "diff" as const, agent: "codex" as const, head: "a".repeat(40), base: "b".repeat(40),
   repository: { provider: "github" as const, host: "github.com", id: "123", full_path: "owner/repo" } };
-const archive = Buffer.from("test archive");
+const binary = Buffer.from("test binary");
 const payload = () => ({ execution: {
   execution_id: "b69dfae1-abcd-4abc-8abc-abcd12345678",
   credit_period_id: "c69dfae1-abcd-4abc-8abc-abcd12345678",
   scan_type: "diff", credits: 1, reserved_at: "2030-01-01T00:00:00Z",
   expires_at: "2030-01-01T02:00:00Z", state: "reserved", reason: null,
 }, artifact: {
-  skill_id: "security-scan", version: "0.1.0", agent: "codex", target: "common", format: "tar.gz",
-  size_bytes: archive.length, sha256: sha256(archive), entrypoint: "SKILL.md",
+  skill_id: "security-scan", version: "0.3.0", agent: "codex", target: "linux-amd64", format: "binary",
+  size_bytes: binary.length, sha256: sha256(binary), entrypoint: "sekirei-cli",
   download_url: "https://storage.googleapis.com/private?signature=secret", download_expires_at: "2030-01-01T00:10:00Z",
 } });
 const deps = (fetcher: typeof fetch) => ({ fetch: fetcher, sleep: async (_ms: number) => {}, now: () => Date.parse("2030-01-01T00:01:00Z") });
@@ -32,7 +32,7 @@ test("retries a lost acquisition response with one request and idempotency key",
   assert.equal(new Headers(requests[0].headers).get("Idempotency-Key"), input.idempotencyKey);
   assert.equal(new Headers(requests[1].headers).get("Idempotency-Key"), input.idempotencyKey);
   const body = JSON.parse(String(requests[0].body));
-  assert.deepEqual(body.skill, { id: "security-scan", version: "0.1.0", agent: "codex", os: "linux", arch: "amd64" });
+  assert.deepEqual(body.skill, { id: "security-scan", version: "0.3.0", agent: "codex", os: "linux", arch: "amd64" });
   assert.deepEqual(body.client, { name: "sekirei-action", version: "v1.1.0" });
   assert.equal(body.head_commit, input.head);
   assert.equal(body.base_commit, input.base);
@@ -70,11 +70,11 @@ test("completion retries and sends only the result", async () => {
   assert.equal(requests[0].body, requests[1].body);
   assert.match(urls[0], /\/api\/v1\/executions\/[^/]+\/completion$/);
 });
-test("downloads only exact archive bytes without redirects", async () => {
+test("downloads only exact binary bytes without redirects", async () => {
   const result = await acquireExecution(input, deps((async () => Response.json(payload())) as typeof fetch));
   const requests: RequestInit[] = [];
-  const fake = (async (_url: unknown, init: RequestInit) => { requests.push(init); return new Response(archive); }) as typeof fetch;
-  assert.deepEqual(await downloadArtifact(result, deps(fake)), archive);
+  const fake = (async (_url: unknown, init: RequestInit) => { requests.push(init); return new Response(binary); }) as typeof fetch;
+  assert.deepEqual(await downloadArtifact(result, deps(fake)), binary);
   assert.equal(requests[0].redirect, "error");
   await assert.rejects(downloadArtifact(result, deps((async () => new Response("corrupt")) as typeof fetch)), /verification/);
 });
