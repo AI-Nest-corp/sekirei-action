@@ -13,7 +13,7 @@ const payload = () => ({ execution: {
   scan_type: "diff", credits: 1, reserved_at: "2030-01-01T00:00:00Z",
   expires_at: "2030-01-01T02:00:00Z", state: "reserved", reason: null,
 }, artifact: {
-  skill_id: "security-scan", version: "0.3.0", agent: "codex", target: "linux-amd64", format: "binary",
+  skill_id: "security-scan", version: "0.4.0", agent: "codex", target: "linux-amd64", format: "binary",
   size_bytes: binary.length, sha256: sha256(binary), entrypoint: "sekirei-cli",
   download_url: "https://storage.googleapis.com/private?signature=secret", download_expires_at: "2030-01-01T00:10:00Z",
 } });
@@ -32,7 +32,7 @@ test("retries a lost acquisition response with one request and idempotency key",
   assert.equal(new Headers(requests[0].headers).get("Idempotency-Key"), input.idempotencyKey);
   assert.equal(new Headers(requests[1].headers).get("Idempotency-Key"), input.idempotencyKey);
   const body = JSON.parse(String(requests[0].body));
-  assert.deepEqual(body.skill, { id: "security-scan", version: "0.3.0", agent: "codex", os: "linux", arch: "amd64" });
+  assert.deepEqual(body.skill, { id: "security-scan", version: "0.4.0", agent: "codex", os: "linux", arch: "amd64" });
   assert.deepEqual(body.client, { name: "sekirei-action", version: "v1.1.0" });
   assert.equal(body.head_commit, input.head);
   assert.equal(body.base_commit, input.base);

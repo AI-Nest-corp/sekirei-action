@@ -36,7 +36,7 @@ jobs:
           ai-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-PRの差分をレビューし、結果をPRコメントとActionsのSummaryに表示します。Markdown / JSONのレポートもartifactから取得できます。
+PRの差分をレビューし、結果をPRコメントとActionsのSummaryに表示します。実行成果物には Markdown の `report.md`、実行診断の `report.json`、生成できた場合は最終結果の `result.json` が含まれます。
 
 ## フルスキャン
 

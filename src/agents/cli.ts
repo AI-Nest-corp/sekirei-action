@@ -21,12 +21,13 @@ export function command(agent: Agent, dir: string, model: string) {
 }
 export function capture(executable: string, args: string[], options: {
   cwd: string; env: NodeJS.ProcessEnv; input?: string; timeout: number;
+  onStderr?: (stderr: string) => void;
   onComplete?: (stdout: string, durationMs: number) => void;
 }): Promise<string> {
   return new Promise((resolve, reject) => {
     const startedAt = performance.now();
     const child = spawn(executable, args, { cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"], detached: true });
-    const chunks: Buffer[] = [];
+    const chunks: Buffer[] = [], stderr: Buffer[] = [];
     let bytes = 0, failure: string | undefined, started = false;
     child.once("spawn", () => { started = true; });
     const stop = (reason: string) => {
@@ -39,11 +40,16 @@ export function capture(executable: string, args: string[], options: {
       if (bytes > 8 * 1024 * 1024) stop("Process output exceeded its size limit.");
       else chunks.push(data);
     });
-    child.stderr.on("data", (data: Buffer) => { bytes += data.length; if (bytes > 8 * 1024 * 1024) stop("Process output exceeded its size limit."); });
+    child.stderr.on("data", (data: Buffer) => {
+      bytes += data.length;
+      if (bytes > 8 * 1024 * 1024) stop("Process output exceeded its size limit.");
+      else if (options.onStderr) stderr.push(data);
+    });
     child.on("error", () => { clearTimeout(timer); reject(new Error("Could not start the selected CLI.")); });
     child.on("close", (code) => {
       clearTimeout(timer);
       const output = Buffer.concat(chunks).toString("utf8");
+      options.onStderr?.(Buffer.concat(stderr).toString("utf8"));
       if (started) options.onComplete?.(output, Math.round(performance.now() - startedAt));
       if (failure || code !== 0) reject(new Error(failure ?? `Selected CLI failed (exit ${code}). Check provider credentials, model access and quota.`));
       else resolve(output);
@@ -52,6 +58,8 @@ export function capture(executable: string, args: string[], options: {
     child.stdin.end(options.input ?? "");
   });
 }
+export class InvalidModelOutput extends Error {}
+
 export async function runAgent(agent: Agent, dir: string, model: string, key: string, timeout: number,
   observe: (metrics: ScanMetrics) => void) {
   const cwd = join(dir, "isolated");
@@ -75,5 +83,5 @@ export async function runAgent(agent: Agent, dir: string, model: string, key: st
       return result.structured_output as unknown;
     }
     return JSON.parse(await readFile(join(dir, "result.json"), "utf8")) as unknown;
-  } catch { throw new Error("Selected CLI did not return a complete structured result."); }
+  } catch { throw new InvalidModelOutput("Selected CLI did not return a complete structured result."); }
 }
