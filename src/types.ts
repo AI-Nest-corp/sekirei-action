@@ -5,7 +5,7 @@ export interface Scope {
   scanType: ScanType;
   commit: string;
   base: string | null;
-  files: { path: string; content: string; patch: string | null; lines: number }[];
+  files: { path: string; content: string; patch: string | null; lines: number; revision: string }[];
   omitted: { path: string; reason: string }[];
   targets: string[];
 }
@@ -17,6 +17,7 @@ export interface State {
   pr: number | null;
   scope: Scope;
   executionId: string;
+  cvssVersion: string;
   skillVersion: string;
   skillHash: string;
 }

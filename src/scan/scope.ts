@@ -65,7 +65,8 @@ export function collectScope(cwd: string, scanType: ScanType, commit: string, ba
     const size = data.length + Buffer.byteLength(patch ?? "");
     if (bytes + size > 256 * 1024) { scope.omitted.push({ path, reason: "total-size-limit" }); continue; }
     bytes += size;
-    scope.files.push({ path, content, patch, lines: content.split("\n").length });
+    const lines = content === "" ? 0 : content.split("\n").length - Number(content.endsWith("\n"));
+    scope.files.push({ path, content, patch, lines, revision: current.has(path) ? commit : base! });
   }
   return scope;
 }
