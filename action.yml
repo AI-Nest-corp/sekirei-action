@@ -6,7 +6,7 @@ branding:
 inputs:
   api-url:
     description: Sekirei API origin (override only for development).
-    default: https://sekirei-backend.tech-div.workers.dev
+    default: https://dev-api.sekirei.ai
   api-key:
     description: Sekirei API key.
     required: true
@@ -85,6 +85,8 @@ runs:
         SEKIREI_ACTION_PATH: ${{ github.action_path }}
         SEKIREI_STATE_DIR: ${{ steps.prepare.outputs.state-dir }}
         SEKIREI_AGENT_OUTCOME: ${{ steps.agent.outcome }}
+        INPUT_API-URL: ${{ inputs.api-url }}
+        INPUT_API-KEY: ${{ inputs.api-key }}
         INPUT_GITHUB-TOKEN: ${{ inputs.github-token }}
       run: node "$SEKIREI_ACTION_PATH/dist/main.cjs" finalize
     - name: Upload validated reports
