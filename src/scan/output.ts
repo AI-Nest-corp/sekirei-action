@@ -7,7 +7,7 @@ import type { State } from "../types.js";
 const location = z.strictObject({ file: z.string().min(1), start_line: z.number().int().min(1), end_line: z.number().int().min(1) });
 const finding = z.strictObject({
   name: z.string().min(1).max(200), description: z.string().min(1).max(6000),
-  cwe_ids: z.array(z.number().int().min(1)).min(1), locations: z.array(location).min(1),
+  cwe_ids: z.array(z.number().int().min(1).max(2_147_483_647)).min(1), locations: z.array(location).min(1),
 });
 const metric = z.string();
 const assessment = z.union([
@@ -103,13 +103,14 @@ export async function generateResult(dir: string, state: State, vulnerabilities:
   }
 }
 
-export async function renderResult(dir: string, state: State, diagnostics: Diagnostics, result: Result | null, links: object[]) {
+export async function renderResult(dir: string, state: State, diagnostics: Diagnostics, result: Result | null, links: object[], ids: string[]) {
   await writeFile(join(dir, "scan-diagnostics.json"), JSON.stringify(diagnostics), { mode: 0o600 });
   const args = ["scan", "render", "--diagnostics", "scan-diagnostics.json", "--mode", state.scope.scanType];
   if (result) {
     await writeFile(join(dir, "render-result.json"), JSON.stringify(result), { mode: 0o600 });
     await writeFile(join(dir, "location-links.json"), JSON.stringify(links), { mode: 0o600 });
-    args.push("--location-links", "location-links.json", "render-result.json");
+    await writeFile(join(dir, "finding-ids.json"), JSON.stringify(ids), { mode: 0o600 });
+    args.push("--location-links", "location-links.json", "--finding-ids", "finding-ids.json", "render-result.json");
   }
   return capture(join(dir, "sekirei-cli"), args, cliOptions(dir));
 }

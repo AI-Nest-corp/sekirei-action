@@ -7,7 +7,7 @@ import type { State } from "../src/types.js";
 
 const head = "a".repeat(40), base = "b".repeat(40);
 const state: State = { agent: "claude", model: "", timeout: 10, repository: { provider: "github", host: "github.com", id: "1", full_path: "owner/repo" }, pr: 1,
-  executionId: "test", cvssVersion: "4.0", skillVersion: "0.4.0", skillHash: "hash",
+  executionId: "test", cvssVersion: "4.0", skillVersion: "0.5.0", skillHash: "hash",
   scope: { scanType: "diff", commit: head, base, targets: ["x.ts"], omitted: [],
     files: [{ path: "x.ts", revision: head, lines: 10, content: "test", patch: "test" },
       { path: "deleted (test).ts", revision: base, lines: 10, content: "test", patch: "test" }] } };
