@@ -87,6 +87,14 @@ runs:
         SEKIREI_AGENT_OUTCOME: ${{ steps.agent.outcome }}
         INPUT_GITHUB-TOKEN: ${{ inputs.github-token }}
       run: node "$SEKIREI_ACTION_PATH/dist/main.cjs" finalize
+    - name: Write workflow run summary
+      if: always()
+      shell: bash
+      env:
+        SEKIREI_ACTION_PATH: ${{ github.action_path }}
+        SEKIREI_STATE_DIR: ${{ steps.prepare.outputs.state-dir }}
+        SEKIREI_PREPARE_STATUS: ${{ steps.prepare.outputs.status }}
+      run: node "$SEKIREI_ACTION_PATH/dist/main.cjs" summary
     - name: Upload validated reports
       id: upload
       if: always() && steps.prepare.outputs.ready == 'true'

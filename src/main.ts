@@ -62,7 +62,10 @@ async function prepare() {
   await mkdir(join(root, "report"), { mode: 0o700 });
   const idempotencyKey = randomUUID();
   await writeFile(join(privateDir, "idempotency-key"), idempotencyKey, { mode: 0o600 });
+  const runID = env("GITHUB_RUN_ID");
+  if (!/^[1-9][0-9]{0,19}$/.test(runID)) throw new Error("Invalid GitHub Actions run ID.");
   const result = await acquireExecution({ url, key, idempotencyKey, scanType, repository,
+    source: { kind: "ci", provider: "github", host: repository.host, project_path: repository.full_path, run_id: runID },
     head: scope.commit, base: scope.base, agent });
   core.setOutput("execution-id", result.execution.execution_id);
   const binary = join(privateDir, "sekirei-cli");
@@ -199,7 +202,6 @@ async function finalize(root: string, state: State) {
       omitted: state.scope.omitted.map(({ path, reason }) => ({ path: redact(path), reason })),
     }, ...safe.diagnostics,
   }, null, 2), { mode: 0o600 });
-  await core.summary.addRaw(md).write();
   if (state.scope.scanType === "diff" && state.pr) {
     const token = input("github-token"); core.setSecret(token);
     await publishComment(state.repository, state.pr, commentBody(md), token, env("GITHUB_API_URL"));
@@ -208,9 +210,27 @@ async function finalize(root: string, state: State) {
     throw new Error("Review did not complete. See the job summary for details.");
   core.setOutput("status", "completed");
 }
+
+async function writeRunSummary() {
+  let report: string | undefined;
+  if (process.env.SEKIREI_STATE_DIR) {
+    try {
+      const root = await stateDir();
+      report = await readFile(join(root, "report/report.md"), "utf8");
+    } catch {
+      // An early failure can leave a state directory without a report.
+    }
+  }
+  const fallback = process.env.SEKIREI_PREPARE_STATUS === "skipped"
+    ? "**Sekirei scan skipped**\n\nスキャン対象のファイルがありませんでした。\n"
+    : "**Sekirei scan did not produce a report**\n\n詳細は実行ログを確認してください。\n";
+  await core.summary.addRaw(report || fallback).write();
+}
+
 async function main() {
   const phase = process.argv[2];
   if (phase === "prepare") return prepare();
+  if (phase === "summary") return writeRunSummary();
   if (phase === "notify") {
     const id = env("SEKIREI_EXECUTION_ID");
     const key = input("api-key"); core.setSecret(key);

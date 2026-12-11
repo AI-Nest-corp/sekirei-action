@@ -72,10 +72,12 @@ async function sendWithRetry(method: "POST" | "PUT", url: URL, key: string, body
   throw new Error("Execution API did not complete after four attempts. Check usage history before rerunning.");
 }
 
+type GitHubRun = { kind: "ci"; provider: "github"; host: string; project_path: string; run_id: string };
+
 export async function acquireExecution(input: { url: string; key: string; idempotencyKey: string; scanType: ScanType;
-  repository: Repository; head: string; base: string | null; agent: Agent }, deps = defaults): Promise<Acquisition> {
+  repository: Repository; source: GitHubRun; head: string; base: string | null; agent: Agent }, deps = defaults): Promise<Acquisition> {
   const body = JSON.stringify({
-    scan_type: input.scanType, repository: input.repository, head_commit: input.head,
+    scan_type: input.scanType, repository: input.repository, source: input.source, head_commit: input.head,
     ...(input.base ? { base_commit: input.base } : {}),
     skill: { id: "security-scan", version: SKILL_VERSION, agent: input.agent, os: "linux", arch: "amd64" },
     client: { name: "sekirei-action", version: ACTION_VERSION },
