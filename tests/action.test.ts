@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { promisify } from "node:util";
 import { parse } from "yaml";
 import { command, capture } from "../src/agents/cli.js";
 test("Action pins dependencies, always cleans up, and scopes credentials", () => {
@@ -22,9 +27,31 @@ test("Action pins dependencies, always cleans up, and scopes credentials", () =>
   const notify = action.runs.steps.find((s: { id: string }) => s.id === "notify");
   assert.match(notify.if, /always\(\)/);
   assert.equal(notify.env["SEKIREI_SCAN_OUTCOME"], "${{ steps.finalize.outcome }}");
+  const summary = action.runs.steps.find((s: { name: string }) => s.name === "Write workflow run summary");
+  assert.equal(summary.if, "always()");
+  assert.ok(!Object.keys(summary.env).some(key => key.startsWith("INPUT_")));
   assert.match(action.runs.steps.at(-1).if, /always\(\)/);
   assert.deepEqual(Object.keys(parse(readFileSync(".github/workflows/smoke.yml", "utf8")).on), ["workflow_dispatch"]);
   assert.ok(!readFileSync("src/main.ts", "utf8").includes("core.setSecret(result.skill.content)"));
+});
+test("run summary publishes the report or an early-outcome message", async t => {
+  const temp = await mkdtemp(join(tmpdir(), "sekirei-summary-test-"));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const state = join(temp, "sekirei-state");
+  const summary = join(temp, "summary.md");
+  await mkdir(join(state, "report"), { recursive: true });
+  const publish = async (status: string, stateDir: string) => {
+    await writeFile(summary, "");
+    await promisify(execFile)(process.execPath, ["--import", "tsx", "src/main.ts", "summary"], {
+      env: { ...process.env, RUNNER_TEMP: temp, SEKIREI_PREPARE_STATUS: status, SEKIREI_STATE_DIR: stateDir, GITHUB_STEP_SUMMARY: summary },
+    });
+    return readFile(summary, "utf8");
+  };
+  assert.match(await publish("skipped", ""), /scan skipped/);
+  assert.match(await publish("failed", state), /did not produce a report/);
+  const report = "**Sekirei scan incomplete**\n\n指摘 ID `123`\n";
+  await writeFile(join(state, "report", "report.md"), report);
+  assert.equal(await publish("failed", state), report);
 });
 test("provider CLI flags disable command execution and custom project settings", () => {
   const claude = command("claude", "/tmp/test", "");

@@ -39456,6 +39456,7 @@ async function acquireExecution(input3, deps = defaults) {
   const body = JSON.stringify({
     scan_type: input3.scanType,
     repository: input3.repository,
+    source: input3.source,
     head_commit: input3.head,
     ...input3.base ? { base_commit: input3.base } : {},
     skill: { id: "security-scan", version: SKILL_VERSION, agent: input3.agent, os: "linux", arch: "amd64" },
@@ -40059,12 +40060,15 @@ async function prepare() {
   await (0, import_promises3.mkdir)((0, import_node_path3.join)(root, "report"), { mode: 448 });
   const idempotencyKey = (0, import_node_crypto2.randomUUID)();
   await (0, import_promises3.writeFile)((0, import_node_path3.join)(privateDir, "idempotency-key"), idempotencyKey, { mode: 384 });
+  const runID = env("GITHUB_RUN_ID");
+  if (!/^[1-9][0-9]{0,19}$/.test(runID)) throw new Error("Invalid GitHub Actions run ID.");
   const result = await acquireExecution({
     url: url2,
     key,
     idempotencyKey,
     scanType,
     repository,
+    source: { kind: "ci", provider: "github", host: repository.host, project_path: repository.full_path, run_id: runID },
     head: scope.commit,
     base: scope.base,
     agent
@@ -40224,7 +40228,6 @@ async function finalize2(root, state) {
     },
     ...safe.diagnostics
   }, null, 2), { mode: 384 });
-  await summary.addRaw(md).write();
   if (state.scope.scanType === "diff" && state.pr) {
     const token = input2("github-token");
     setSecret(token);
@@ -40234,9 +40237,22 @@ async function finalize2(root, state) {
     throw new Error("Review did not complete. See the job summary for details.");
   setOutput("status", "completed");
 }
+async function writeRunSummary() {
+  let report;
+  if (process.env.SEKIREI_STATE_DIR) {
+    try {
+      const root = await stateDir();
+      report = await (0, import_promises3.readFile)((0, import_node_path3.join)(root, "report/report.md"), "utf8");
+    } catch {
+    }
+  }
+  const fallback = process.env.SEKIREI_PREPARE_STATUS === "skipped" ? "**Sekirei scan skipped**\n\n\u30B9\u30AD\u30E3\u30F3\u5BFE\u8C61\u306E\u30D5\u30A1\u30A4\u30EB\u304C\u3042\u308A\u307E\u305B\u3093\u3067\u3057\u305F\u3002\n" : "**Sekirei scan did not produce a report**\n\n\u8A73\u7D30\u306F\u5B9F\u884C\u30ED\u30B0\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002\n";
+  await summary.addRaw(report || fallback).write();
+}
 async function main() {
   const phase = process.argv[2];
   if (phase === "prepare") return prepare();
+  if (phase === "summary") return writeRunSummary();
   if (phase === "notify") {
     const id = env("SEKIREI_EXECUTION_ID");
     const key = input2("api-key");

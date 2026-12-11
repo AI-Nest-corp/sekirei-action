@@ -5,7 +5,8 @@ import { acquireExecution, apiEndpoint, completeExecution, downloadArtifact, new
 const key = "private-test-key";
 const input = { url: "https://api.example.com", key, idempotencyKey: "b69dfae1-abcd-4abc-8abc-abcd12345678",
   scanType: "diff" as const, agent: "codex" as const, head: "a".repeat(40), base: "b".repeat(40),
-  repository: { provider: "github" as const, host: "github.com", id: "123", full_path: "owner/repo" } };
+  repository: { provider: "github" as const, host: "github.com", id: "123", full_path: "owner/repo" },
+  source: { kind: "ci" as const, provider: "github" as const, host: "github.com", project_path: "ci/workflows", run_id: "456" } };
 const binary = Buffer.from("test binary");
 const payload = () => ({ execution: {
   execution_id: "b69dfae1-abcd-4abc-8abc-abcd12345678",
@@ -34,6 +35,7 @@ test("retries a lost acquisition response with one request and idempotency key",
   const body = JSON.parse(String(requests[0].body));
   assert.deepEqual(body.skill, { id: "security-scan", version: "0.5.0", agent: "codex", os: "linux", arch: "amd64" });
   assert.deepEqual(body.client, { name: "sekirei-action", version: "v1.1.0" });
+  assert.deepEqual(body.source, input.source);
   assert.equal(body.head_commit, input.head);
   assert.equal(body.base_commit, input.base);
   assert.equal(requests[0].redirect, "error");
