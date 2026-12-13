@@ -34,7 +34,7 @@ test("retries a lost acquisition response with one request and idempotency key",
   assert.equal(new Headers(requests[1].headers).get("Idempotency-Key"), input.idempotencyKey);
   const body = JSON.parse(String(requests[0].body));
   assert.deepEqual(body.skill, { id: "security-scan", version: "0.5.0", agent: "codex", os: "linux", arch: "amd64" });
-  assert.deepEqual(body.client, { name: "sekirei-action", version: "v1.1.0" });
+  assert.deepEqual(body.client, { name: "sekirei-action", version: "v1.2.0" });
   assert.deepEqual(body.source, input.source);
   assert.equal(body.head_commit, input.head);
   assert.equal(body.base_commit, input.base);
@@ -103,10 +103,10 @@ test("rejects terminal acquisition and unsafe API origins", async () => {
 });
 test("update advice uses only newer published stable releases and fails open", async () => {
   const release = (tag_name: string) => (async () => Response.json({ tag_name })) as typeof fetch;
-  assert.equal(await newerActionRelease(release("v1.2.0")), "v1.2.0");
-  assert.equal(await newerActionRelease(release("v1.1.0")), null);
+  assert.equal(await newerActionRelease(release("v1.3.0")), "v1.3.0");
+  assert.equal(await newerActionRelease(release("v1.2.0")), null);
   assert.equal(await newerActionRelease(release("v1.0.1")), null);
-  assert.equal(await newerActionRelease(release("v1.2.0-rc1")), null);
+  assert.equal(await newerActionRelease(release("v1.3.0-rc1")), null);
   assert.equal(await newerActionRelease((async () => { throw new Error("offline"); }) as typeof fetch), null);
 });
 
