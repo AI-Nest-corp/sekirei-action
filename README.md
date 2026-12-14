@@ -36,6 +36,8 @@ jobs:
           ai-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
+Diff scans use the merge base and pull request head. The Action reviews the changed files and may request specific ranges of related files at that same head. This flow requires a distributed Sekirei CLI with diff planning support (v0.7.0 or later).
+
 PRの差分をレビューし、結果をPRコメントとActionsのSummaryに表示します。実行成果物には Markdown の `report.md`、実行診断の `report.json`、生成できた場合は最終結果の `result.json` が含まれます。
 
 ## フルスキャン

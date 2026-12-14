@@ -20,7 +20,7 @@ const assessment = z.union([
     error_detail: z.string().min(1).max(6000).nullable(),
   }),
 ]);
-const modelOutput = z.strictObject({
+export const modelOutput = z.strictObject({
   vulnerabilities: z.array(finding.extend({ cvss_assessment: assessment })).max(50),
 });
 export const modelSchema = z.toJSONSchema(modelOutput, { target: "draft-7" });
@@ -30,17 +30,16 @@ const resultSchema = z.strictObject({
   vulnerabilities: z.array(finding.extend({ cvss_score: z.number().min(-1).max(10), cvss_vector: z.string().optional() })),
 });
 const diagnosticCode = z.enum(["ACCESS_DENIED", "SOURCE_UNAVAILABLE", "MODEL_REQUEST_FAILED", "MODEL_INVALID_OUTPUT", "CVSS_CALCULATION_FAILED"]);
-const diagnosticsSchema = z.strictObject({
+export const diagnosticsSchema = z.strictObject({
   scan_status: z.enum(["completed", "partial", "failed"]),
   scan_errors: z.array(z.strictObject({ code: diagnosticCode, detail: z.string().min(1) })),
 });
 export type Result = z.infer<typeof resultSchema>;
 export type Diagnostics = z.infer<typeof diagnosticsSchema>;
 
-export function validateModelOutput(raw: unknown, state: State, instructionText: string[]) {
+export function normalizeModelOutput(raw: unknown, instructionText: string[]) {
   const parsed = modelOutput.safeParse(raw);
   if (!parsed.success) throw new Error("AI output does not match the scan format.");
-  const sources = new Map(state.scope.files.map((file) => [file.path, file.lines]));
   const serialized = JSON.stringify(parsed.data);
   for (const source of instructionText) {
     const leaks = [source.trim(), ...source.split("\n").filter((line) => line.startsWith("- "))];
@@ -49,12 +48,6 @@ export function validateModelOutput(raw: unknown, state: State, instructionText:
     }
   }
   return parsed.data.vulnerabilities.map((item) => {
-    for (const loc of item.locations) {
-      const lines = sources.get(loc.file);
-      if (lines === undefined || loc.start_line > loc.end_line || loc.end_line > lines) {
-        throw new Error("AI finding references a location outside the supplied source.");
-      }
-    }
     const { cvss_assessment } = item;
     if (cvss_assessment.status === "metrics_selected") return item;
     return {
@@ -66,6 +59,20 @@ export function validateModelOutput(raw: unknown, state: State, instructionText:
       },
     };
   });
+}
+
+export function validateModelOutput(raw: unknown, state: State, instructionText: string[]) {
+  const findings = normalizeModelOutput(raw, instructionText);
+  const sources = new Map(state.scope.files.map((file) => [file.path, file.lines]));
+  for (const item of findings) {
+    for (const loc of item.locations) {
+      const lines = sources.get(loc.file);
+      if (lines === undefined || loc.start_line > loc.end_line || loc.end_line > lines) {
+        throw new Error("AI finding references a location outside the supplied source.");
+      }
+    }
+  }
+  return findings;
 }
 
 export function coverageDiagnostics(state: State): Diagnostics {
@@ -84,7 +91,13 @@ const cliOptions = (cwd: string) => ({ cwd, env: { LANG: "C.UTF-8" }, timeout: 3
 
 export async function generateResult(dir: string, state: State, vulnerabilities: ReturnType<typeof validateModelOutput>) {
   const diagnostics = coverageDiagnostics(state);
-  await writeFile(join(dir, "scan-ir.json"), JSON.stringify({ cvss_version: state.cvssVersion, ...diagnostics, vulnerabilities }), { mode: 0o600 });
+  return generateResultFromIR(dir, { cvss_version: state.cvssVersion, ...diagnostics, vulnerabilities });
+}
+
+export async function generateResultFromIR(dir: string, ir: Diagnostics & { cvss_version: string; vulnerabilities: unknown[] }) {
+  const diagnostics = diagnosticsSchema.parse({ scan_status: ir.scan_status, scan_errors: ir.scan_errors });
+  if (diagnostics.scan_status === "failed") return { result: null, diagnostics };
+  await writeFile(join(dir, "scan-ir.json"), JSON.stringify(ir), { mode: 0o600 });
   let stderr = "";
   try {
     const output = await capture(join(dir, "sekirei-cli"), ["scan", "generate", "scan-ir.json"], {

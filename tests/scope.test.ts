@@ -12,7 +12,7 @@ function repo(t: { after: (fn: () => void) => void }) {
   const commit = () => { git(cwd, ["add", "."]); git(cwd, ["commit", "-m", "test"]); return git(cwd, ["rev-parse", "HEAD"]).toString().trim(); };
   return { cwd, commit };
 }
-test("diff uses merge-base and handles deleted and renamed files", (t) => {
+test("diff records changed paths without supplying any source before planning", (t) => {
   const { cwd, commit } = repo(t);
   writeFileSync(join(cwd, "old.ts"), "export const a = 1;\n");
   writeFileSync(join(cwd, "delete.ts"), "export const b = 2;\n");
@@ -22,7 +22,8 @@ test("diff uses merge-base and handles deleted and renamed files", (t) => {
   const scope = collectScope(cwd, "diff", head, base);
   assert.equal(scope.base, base);
   assert.ok(scope.targets.includes("old.ts")); assert.ok(scope.targets.includes("new.ts")); assert.ok(scope.targets.includes("delete.ts"));
-  assert.ok(scope.files.find((f) => f.path === "delete.ts")?.content.includes("b = 2"));
+  assert.deepEqual(scope.files, []);
+  assert.deepEqual(scope.omitted, []);
 });
 test("reads committed content, ignores symlinks and generated files, records size limits", (t) => {
   const { cwd, commit } = repo(t);

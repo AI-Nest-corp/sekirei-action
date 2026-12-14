@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Agent } from "../types.js";
 import { metricsFromOutput, type ScanMetrics } from "./metrics.js";
@@ -71,7 +71,10 @@ export async function runAgent(agent: Agent, dir: string, model: string, key: st
     env.ANTHROPIC_API_KEY = key;
     env.CLAUDE_CONFIG_DIR = join(dir, "claude-config");
     spec.args[spec.args.indexOf("SCHEMA")] = await readFile(join(dir, "schema.json"), "utf8");
-  } else env.CODEX_API_KEY = key;
+  } else {
+    env.CODEX_API_KEY = key;
+    await rm(join(dir, "result.json"), { force: true });
+  }
   const output = await capture(spec.executable, spec.args, {
     cwd, env, input: await readFile(join(dir, "prompt.txt"), "utf8"), timeout,
     onComplete: (stdout, duration) => observe(metricsFromOutput(agent, stdout, duration)),
