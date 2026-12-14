@@ -16,6 +16,7 @@ export interface State {
   repository: Repository;
   pr: number | null;
   scope: Scope;
+  diffPlan?: { scan_id: string; units: number };
   executionId: string;
   cvssVersion: string;
   skillVersion: string;

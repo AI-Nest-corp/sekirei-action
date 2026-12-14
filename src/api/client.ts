@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Agent, Repository, ScanType } from "../types.js";
 import type { ScanMetrics } from "../agents/metrics.js";
 
-export const SKILL_VERSION = "0.5.0";
+const skillVersions = { full: "0.5.0", diff: "0.7.0" } as const;
 export const ACTION_VERSION = "v1.2.0";
 export const sha256 = (content: Buffer | string) => createHash("sha256").update(content).digest("hex");
 export function apiEndpoint(raw: string): URL {
@@ -19,7 +19,7 @@ const execution = z.strictObject({
   reason: z.enum(["succeeded", "failed", "expired"]).nullable(),
 });
 const artifact = z.strictObject({
-  skill_id: z.literal("security-scan"), version: z.literal(SKILL_VERSION), agent: z.enum(["codex", "claude"]),
+  skill_id: z.literal("security-scan"), version: z.enum([skillVersions.full, skillVersions.diff]), agent: z.enum(["codex", "claude"]),
   target: z.literal("linux-amd64"), format: z.literal("binary"),
   size_bytes: z.number().int().min(1).max(10 * 1024 * 1024), sha256: z.string().regex(/^[a-f0-9]{64}$/),
   entrypoint: z.literal("sekirei-cli"), download_url: z.url().nullable(),
@@ -76,10 +76,11 @@ type GitHubRun = { kind: "ci"; provider: "github"; host: string; project_path: s
 
 export async function acquireExecution(input: { url: string; key: string; idempotencyKey: string; scanType: ScanType;
   repository: Repository; source: GitHubRun; head: string; base: string | null; agent: Agent }, deps = defaults): Promise<Acquisition> {
+  const skillVersion = skillVersions[input.scanType];
   const body = JSON.stringify({
     scan_type: input.scanType, repository: input.repository, source: input.source, head_commit: input.head,
     ...(input.base ? { base_commit: input.base } : {}),
-    skill: { id: "security-scan", version: SKILL_VERSION, agent: input.agent, os: "linux", arch: "amd64" },
+    skill: { id: "security-scan", version: skillVersion, agent: input.agent, os: "linux", arch: "amd64" },
     client: { name: "sekirei-action", version: ACTION_VERSION },
   });
   let content: Buffer | undefined;
@@ -98,7 +99,7 @@ export async function acquireExecution(input: { url: string; key: string; idempo
   try { result = acquisition.parse(JSON.parse(content!.toString("utf8"))); }
   catch { throw new FatalError("Invalid execution response."); }
   if (result.execution.scan_type !== input.scanType || result.execution.credits !== (input.scanType === "diff" ? 1 : 3) ||
-      result.artifact.agent !== input.agent || result.execution.state !== "reserved" || result.execution.reason !== null ||
+      result.artifact.version !== skillVersion || result.artifact.agent !== input.agent || result.execution.state !== "reserved" || result.execution.reason !== null ||
       !result.artifact.download_url || !result.artifact.download_expires_at || Date.parse(result.execution.expires_at) <= deps.now() ||
       Date.parse(result.artifact.download_expires_at) <= deps.now()) throw new FatalError("Execution response is not usable.");
   return result;

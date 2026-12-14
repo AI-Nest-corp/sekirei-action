@@ -49,3 +49,16 @@ export function metricsFromOutput(agent: Agent, output: string, duration: number
   }
   return metrics;
 }
+
+export function mergeScanMetrics(previous: ScanMetrics | undefined, current: ScanMetrics): ScanMetrics {
+  if (!previous) return current;
+  const models = [...new Set([...(previous.models ?? []), ...(current.models ?? [])])].sort();
+  const sum = (a: number | undefined, b: number | undefined) => a === undefined || b === undefined ? undefined : a + b;
+  return {
+    duration_ms: previous.duration_ms + current.duration_ms,
+    models: models.length && models.length <= 32 ? models : undefined,
+    input_tokens: count(sum(previous.input_tokens, current.input_tokens)),
+    output_tokens: count(sum(previous.output_tokens, current.output_tokens)),
+    estimated_cost_usd: sum(previous.estimated_cost_usd, current.estimated_cost_usd),
+  };
+}
