@@ -4,7 +4,7 @@ import type { Agent, Repository, ScanType } from "../types.js";
 import type { ScanMetrics } from "../agents/metrics.js";
 
 const skillVersions = { full: "0.5.0", diff: "0.7.0" } as const;
-export const ACTION_VERSION = "v1.3.0";
+export const ACTION_VERSION = "v1.3.1";
 export const sha256 = (content: Buffer | string) => createHash("sha256").update(content).digest("hex");
 export function apiEndpoint(raw: string): URL {
   const url = new URL(raw);
