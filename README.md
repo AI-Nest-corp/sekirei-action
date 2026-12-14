@@ -1,6 +1,6 @@
 # Sekirei Action
 
-現在の例は開発環境向けです。`api-url`とAPIキーは同じ環境のものを指定してください。Action `v1.2.0`はスキル`0.5.0`を固定して使い、Actionのtagを変えるまでスキルは切り替わりません。
+現在の例は開発環境向けです。`api-url`とAPIキーは同じ環境のものを指定してください。Action `v1.3.0` は差分スキャンで CLI `0.7.0`、フルスキャンで CLI `0.5.0` を使います。
 
 ## 使い方
 
@@ -27,7 +27,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: AI-Nest-corp/sekirei-action@v1.2.0
+      - uses: AI-Nest-corp/sekirei-action@v1.3.0
         with:
           api-url: https://dev-api.sekirei.ai
           api-key: ${{ secrets.SEKIREI_API_KEY }}
@@ -62,7 +62,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: AI-Nest-corp/sekirei-action@v1.2.0
+      - uses: AI-Nest-corp/sekirei-action@v1.3.0
         with:
           api-url: https://dev-api.sekirei.ai
           api-key: ${{ secrets.SEKIREI_API_KEY }}

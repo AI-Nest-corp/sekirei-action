@@ -39371,7 +39371,7 @@ function date4(params) {
 // src/api/client.ts
 var import_node_crypto = require("node:crypto");
 var skillVersions = { full: "0.5.0", diff: "0.7.0" };
-var ACTION_VERSION = "v1.2.0";
+var ACTION_VERSION = "v1.3.0";
 var sha256 = (content) => (0, import_node_crypto.createHash)("sha256").update(content).digest("hex");
 function apiEndpoint(raw) {
   const url2 = new URL(raw);
