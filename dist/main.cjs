@@ -39637,13 +39637,13 @@ function messagesFromOutput(agent, output2) {
 function identifyProviderFailure(agent, output2, stderr) {
   const text = [stderr, ...messagesFromOutput(agent, output2)].join("\n");
   const provider = agent === "claude" ? "Claude" : "Codex";
-  if (/\b(?:API Error:?|HTTP(?: status)?|status(?: code)?)\s*401\b|authentication_error|invalid (?:x-)?api[ -]key|please run \/login/i.test(text))
+  if (/\b(?:API Error|HTTP(?: status)?|status(?: code)?)\s*:?\s*401\b|authentication_error|invalid (?:x-)?api[ -]key|please run \/login/i.test(text))
     return new ProviderFailure(`${provider} \u306E API \u8A8D\u8A3C\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002Action \u306E ai-api-key \u306B\u6709\u52B9\u306A API \u30AD\u30FC\u3092\u8A2D\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\u3002`);
-  if (/\b(?:API Error:?|HTTP(?: status)?|status(?: code)?)\s*403\b|permission_error/i.test(text))
+  if (/\b(?:API Error|HTTP(?: status)?|status(?: code)?)\s*:?\s*403\b|permission_error/i.test(text))
     return new ProviderFailure(`${provider} API \u304C\u30A2\u30AF\u30BB\u30B9\u3092\u62D2\u5426\u3057\u307E\u3057\u305F\u3002API \u30AD\u30FC\u3068\u30E2\u30C7\u30EB\u306E\u5229\u7528\u6A29\u9650\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002`);
-  if (/\b(?:API Error:?|HTTP(?: status)?|status(?: code)?)\s*402\b|billing_error|credit balance is too low/i.test(text))
+  if (/\b(?:API Error|HTTP(?: status)?|status(?: code)?)\s*:?\s*402\b|billing_error|credit balance is too low|\bquota exceeded\b|exceeded your current quota|\b(?:insufficient_quota|credit_balance_exhausted|(?:api_key|organization|project)_spend_limit_exceeded|organization_usage_limit_exceeded)\b/i.test(text))
     return new ProviderFailure(`${provider} API \u306E\u8ACB\u6C42\u8A2D\u5B9A\u307E\u305F\u306F\u5229\u7528\u6B8B\u9AD8\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002`);
-  if (/\b(?:API Error:?|HTTP(?: status)?|status(?: code)?)\s*429\b|rate_limit_error/i.test(text))
+  if (/\b(?:API Error|HTTP(?: status)?|status(?: code)?)\s*:?\s*429\b|\b(?:rate_limit_error|rate_limit_exceeded|slow_down)\b/i.test(text))
     return new ProviderFailure(`${provider} API \u306E\u30EC\u30FC\u30C8\u5236\u9650\u306B\u9054\u3057\u307E\u3057\u305F\u3002\u6642\u9593\u3092\u304A\u3044\u3066\u518D\u5B9F\u884C\u3057\u3066\u304F\u3060\u3055\u3044\u3002`);
   return void 0;
 }

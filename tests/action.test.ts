@@ -69,7 +69,11 @@ test("provider failures distinguish rejected keys, access and throttling without
   const samples = [
     ["claude", "", "API Error: 403 permission_error; private-detail", /アクセスを拒否/],
     ["claude", "", "API Error: 402 billing_error; private-detail", /請求設定/],
-    ["codex", '{"type":"turn.failed","error":{"message":"HTTP 429 rate_limit_error private-detail"}}', "", /レート制限/],
+    ["codex", '{"type":"error","message":"unexpected status 401 Unauthorized: private-detail"}', "", /Codex の API 認証/],
+    ["codex", '{"type":"turn.failed","error":{"message":"unexpected status 403 Forbidden: private-detail"}}', "", /アクセスを拒否/],
+    ["codex", '{"type":"turn.failed","error":{"message":"Quota exceeded. Check your plan and billing details. private-detail"}}', "", /請求設定/],
+    ["codex", '{"type":"turn.failed","error":{"message":"HTTP 429 insufficient_quota private-detail"}}', "", /請求設定/],
+    ["codex", '{"type":"turn.failed","error":{"message":"exceeded retry limit, last status: 429 Too Many Requests; private-detail"}}', "", /レート制限/],
   ] as const;
   for (const [agent, output, stderr, message] of samples) {
     const diagnosed = identifyProviderFailure(agent, output, stderr);
