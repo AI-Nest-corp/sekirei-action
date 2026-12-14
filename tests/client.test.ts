@@ -14,7 +14,7 @@ const payload = () => ({ execution: {
   scan_type: "diff", credits: 1, reserved_at: "2030-01-01T00:00:00Z",
   expires_at: "2030-01-01T02:00:00Z", state: "reserved", reason: null,
 }, artifact: {
-  skill_id: "security-scan", version: "0.5.0", agent: "codex", target: "linux-amd64", format: "binary",
+  skill_id: "security-scan", version: "0.7.0", agent: "codex", target: "linux-amd64", format: "binary",
   size_bytes: binary.length, sha256: sha256(binary), entrypoint: "sekirei-cli",
   download_url: "https://storage.googleapis.com/private?signature=secret", download_expires_at: "2030-01-01T00:10:00Z",
 } });
@@ -33,13 +33,31 @@ test("retries a lost acquisition response with one request and idempotency key",
   assert.equal(new Headers(requests[0].headers).get("Idempotency-Key"), input.idempotencyKey);
   assert.equal(new Headers(requests[1].headers).get("Idempotency-Key"), input.idempotencyKey);
   const body = JSON.parse(String(requests[0].body));
-  assert.deepEqual(body.skill, { id: "security-scan", version: "0.5.0", agent: "codex", os: "linux", arch: "amd64" });
+  assert.deepEqual(body.skill, { id: "security-scan", version: "0.7.0", agent: "codex", os: "linux", arch: "amd64" });
   assert.deepEqual(body.client, { name: "sekirei-action", version: "v1.2.0" });
   assert.deepEqual(body.source, input.source);
   assert.equal(body.head_commit, input.head);
   assert.equal(body.base_commit, input.base);
   assert.equal(requests[0].redirect, "error");
   assert.ok(!String(requests[0].body).includes(key));
+});
+test("full scans retain their CLI version and a diff cannot accept that artifact", async () => {
+  const full = { ...input, scanType: "full" as const, base: null };
+  const response = payload();
+  response.execution.scan_type = "full";
+  response.execution.credits = 3;
+  response.artifact.version = "0.5.0";
+  const fetchFull = (async (_url: unknown, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.skill.version, "0.5.0");
+    assert.equal(body.base_commit, undefined);
+    return Response.json(response);
+  }) as typeof fetch;
+  assert.equal((await acquireExecution(full, deps(fetchFull))).artifact.version, "0.5.0");
+
+  response.execution.scan_type = "diff";
+  response.execution.credits = 1;
+  await assert.rejects(acquireExecution(input, deps(async () => Response.json(response))), /not usable/);
 });
 test("retries a truncated acquisition body with the same idempotency key", async () => {
   const keys: string[] = [];

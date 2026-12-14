@@ -39370,7 +39370,7 @@ function date4(params) {
 
 // src/api/client.ts
 var import_node_crypto = require("node:crypto");
-var SKILL_VERSION = "0.5.0";
+var skillVersions = { full: "0.5.0", diff: "0.7.0" };
 var ACTION_VERSION = "v1.2.0";
 var sha256 = (content) => (0, import_node_crypto.createHash)("sha256").update(content).digest("hex");
 function apiEndpoint(raw) {
@@ -39391,7 +39391,7 @@ var execution = external_exports.strictObject({
 });
 var artifact = external_exports.strictObject({
   skill_id: external_exports.literal("security-scan"),
-  version: external_exports.literal(SKILL_VERSION),
+  version: external_exports.enum([skillVersions.full, skillVersions.diff]),
   agent: external_exports.enum(["codex", "claude"]),
   target: external_exports.literal("linux-amd64"),
   format: external_exports.literal("binary"),
@@ -39453,13 +39453,14 @@ async function sendWithRetry(method, url2, key, body, idempotencyKey, deps) {
   throw new Error("Execution API did not complete after four attempts. Check usage history before rerunning.");
 }
 async function acquireExecution(input3, deps = defaults) {
+  const skillVersion = skillVersions[input3.scanType];
   const body = JSON.stringify({
     scan_type: input3.scanType,
     repository: input3.repository,
     source: input3.source,
     head_commit: input3.head,
     ...input3.base ? { base_commit: input3.base } : {},
-    skill: { id: "security-scan", version: SKILL_VERSION, agent: input3.agent, os: "linux", arch: "amd64" },
+    skill: { id: "security-scan", version: skillVersion, agent: input3.agent, os: "linux", arch: "amd64" },
     client: { name: "sekirei-action", version: ACTION_VERSION }
   });
   let content;
@@ -39480,7 +39481,7 @@ async function acquireExecution(input3, deps = defaults) {
   } catch {
     throw new FatalError("Invalid execution response.");
   }
-  if (result.execution.scan_type !== input3.scanType || result.execution.credits !== (input3.scanType === "diff" ? 1 : 3) || result.artifact.agent !== input3.agent || result.execution.state !== "reserved" || result.execution.reason !== null || !result.artifact.download_url || !result.artifact.download_expires_at || Date.parse(result.execution.expires_at) <= deps.now() || Date.parse(result.artifact.download_expires_at) <= deps.now()) throw new FatalError("Execution response is not usable.");
+  if (result.execution.scan_type !== input3.scanType || result.execution.credits !== (input3.scanType === "diff" ? 1 : 3) || result.artifact.version !== skillVersion || result.artifact.agent !== input3.agent || result.execution.state !== "reserved" || result.execution.reason !== null || !result.artifact.download_url || !result.artifact.download_expires_at || Date.parse(result.execution.expires_at) <= deps.now() || Date.parse(result.artifact.download_expires_at) <= deps.now()) throw new FatalError("Execution response is not usable.");
   return result;
 }
 async function downloadArtifact(result, deps = defaults) {
