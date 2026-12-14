@@ -63,3 +63,18 @@ test("process errors never echo raw stderr and timeouts stop the child", async (
   await assert.rejects(capture(process.execPath, ["-e", "console.error('secret-value');process.exit(1)"], { cwd: process.cwd(), env: {}, timeout: 5000 }), (e: unknown) => e instanceof Error && !e.message.includes("secret-value"));
   await assert.rejects(capture(process.execPath, ["-e", "setTimeout(()=>{},30000)"], { cwd: process.cwd(), env: {}, timeout: 50 }), /time limit/);
 });
+
+test("provider failures distinguish rejected keys, access and throttling without echoing details", async () => {
+  const { identifyProviderFailure } = await import("../src/agents/failure.js");
+  const samples = [
+    ["claude", "", "API Error: 403 permission_error; private-detail", /アクセスを拒否/],
+    ["claude", "", "API Error: 402 billing_error; private-detail", /請求設定/],
+    ["codex", '{"type":"turn.failed","error":{"message":"HTTP 429 rate_limit_error private-detail"}}', "", /レート制限/],
+  ] as const;
+  for (const [agent, output, stderr, message] of samples) {
+    const diagnosed = identifyProviderFailure(agent, output, stderr);
+    assert.match(diagnosed?.message ?? "", message);
+    assert.ok(!diagnosed?.message.includes("private-detail"));
+  }
+  assert.equal(identifyProviderFailure("claude", "", "unrecognized provider output"), undefined);
+});

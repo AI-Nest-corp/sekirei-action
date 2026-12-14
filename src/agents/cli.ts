@@ -3,6 +3,7 @@ import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Agent } from "../types.js";
 import { metricsFromOutput, type ScanMetrics } from "./metrics.js";
+import { identifyProviderFailure } from "./failure.js";
 
 export const versions = { claude: "2.1.323", codex: "0.168.0" } as const;
 export function command(agent: Agent, dir: string, model: string) {
@@ -75,10 +76,19 @@ export async function runAgent(agent: Agent, dir: string, model: string, key: st
     env.CODEX_API_KEY = key;
     await rm(join(dir, "result.json"), { force: true });
   }
-  const output = await capture(spec.executable, spec.args, {
-    cwd, env, input: await readFile(join(dir, "prompt.txt"), "utf8"), timeout,
-    onComplete: (stdout, duration) => observe(metricsFromOutput(agent, stdout, duration)),
-  });
+  let output = "", stderr = "";
+  try {
+    await capture(spec.executable, spec.args, {
+      cwd, env, input: await readFile(join(dir, "prompt.txt"), "utf8"), timeout,
+      onStderr: (value) => { stderr = value; },
+      onComplete: (stdout, duration) => {
+        output = stdout;
+        observe(metricsFromOutput(agent, stdout, duration));
+      },
+    });
+  } catch (error) {
+    throw identifyProviderFailure(agent, output, stderr) ?? error;
+  }
   try {
     if (agent === "claude") {
       const result = JSON.parse(output);
@@ -86,5 +96,8 @@ export async function runAgent(agent: Agent, dir: string, model: string, key: st
       return result.structured_output as unknown;
     }
     return JSON.parse(await readFile(join(dir, "result.json"), "utf8")) as unknown;
-  } catch { throw new InvalidModelOutput("Selected CLI did not return a complete structured result."); }
+  } catch {
+    throw identifyProviderFailure(agent, output, stderr) ??
+      new InvalidModelOutput("Selected CLI did not return a complete structured result.");
+  }
 }

@@ -5,6 +5,7 @@ import { join, resolve, dirname, basename } from "node:path";
 import { z } from "zod";
 import { apiEndpoint, acquireExecution, completeExecution, downloadArtifact, newerActionRelease, recordExecutionFindings, recordExecutionMetrics } from "./api/client.js";
 import { capture, InvalidModelOutput, runAgent, versions } from "./agents/cli.js";
+import { ProviderFailure } from "./agents/failure.js";
 import { publishComment } from "./ci/github.js";
 import { collectScope } from "./scan/scope.js";
 import { commentBody, locationLinks, markdownData, redact, sanitizeReport } from "./report/index.js";
@@ -137,6 +138,7 @@ async function run(root: string, state: State) {
       await writeFile(join(dir, "result-normalized.json"), JSON.stringify(result), { mode: 0o600 });
     }
   } catch (error) {
+    if (error instanceof ProviderFailure) await writeFile(join(dir, "provider-failure.txt"), error.message, { mode: 0o600 });
     if (error instanceof InvalidModelOutput) await writeFile(join(dir, "invalid-model-output"), "", { mode: 0o600 });
     throw error;
   } finally {
@@ -192,10 +194,12 @@ async function finalize(root: string, state: State) {
   const dir = join(root, "private");
   let diagnostics: Diagnostics = failure("MODEL_REQUEST_FAILED", "モデルの実行が完了しませんでした。");
   let result: Result | null = null;
+  let providerFailure: string | undefined;
   if (env("SEKIREI_AGENT_OUTCOME") === "success") {
     if (state.diffPlan) {
       const reviewed = JSON.parse(await readFile(join(dir, "diff-review.json"), "utf8"));
       state.scope.files = reviewed.files;
+      providerFailure = reviewed.providerFailure;
       ({ diagnostics, result } = await generateResultFromIR(dir, diffIR.parse(reviewed.ir)));
     } else {
       let vulnerabilities;
@@ -211,6 +215,8 @@ async function finalize(root: string, state: State) {
   } else {
     const invalid = await readFile(join(dir, "invalid-model-output"), "utf8").then(() => true, () => false);
     if (invalid) diagnostics = failure("MODEL_INVALID_OUTPUT", "モデルから有効な構造化出力を取得できませんでした。");
+    providerFailure = await readFile(join(dir, "provider-failure.txt"), "utf8").catch(() => undefined);
+    if (providerFailure) diagnostics = failure("MODEL_REQUEST_FAILED", providerFailure);
   }
   const safe = sanitizeReport(result, diagnostics);
   const view = markdownData(safe.result, safe.diagnostics);
@@ -235,7 +241,7 @@ async function finalize(root: string, state: State) {
     await publishComment(state.repository, state.pr, commentBody(md), token, env("GITHUB_API_URL"));
   }
   if (safe.diagnostics.scan_status !== "completed")
-    throw new Error("Review did not complete. See the job summary for details.");
+    throw new Error(providerFailure ?? "Review did not complete. See the job summary for details.");
   core.setOutput("status", "completed");
 }
 

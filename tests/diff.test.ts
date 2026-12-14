@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createDiffPlan, reviewDiff } from "../src/scan/diff.js";
 import { collectDiffScope, git } from "../src/scan/scope.js";
+import { identifyProviderFailure } from "../src/agents/failure.js";
 import type { Scope } from "../src/types.js";
 
 const scanID = "a".repeat(32), attemptID = "b".repeat(32);
@@ -39,7 +40,7 @@ test("diff review retrieves only requested context and submits through the CLI",
     cli: async (args) => {
       steps.push(args[0]);
       switch (args[0]) {
-        case "next": return { status: "assigned", attempt_id: attemptID, ranges: [changed] };
+        case "next": return { status: "assigned", unit_id: 1, attempt_id: attemptID, ranges: [changed] };
         case "context":
           assert.deepEqual(args.slice(1), [scanID, "--attempt", attemptID, "--path", path, "--start", "1", "--end", "1", "--reason", reason]);
           return context;
@@ -68,13 +69,39 @@ test("invalid context does not read source or submit an incomplete unit", async 
     }),
     cli: async (args) => {
       steps.push(args[0]);
-      if (args[0] === "next") return { status: "assigned", attempt_id: attemptID, ranges: [changed] };
+      if (args[0] === "next") return { status: "assigned", unit_id: 1, attempt_id: attemptID, ranges: [changed] };
       if (args[0] === "result") return { cvss_version: "4.0", scan_status: "failed", scan_errors: [], vulnerabilities: [] };
       return assert.fail();
     },
   });
   assert.deepEqual(steps, ["next", "result"]);
   assert.equal(result.ir.scan_status, "failed");
+});
+
+test("provider rejection explains the failure in the log and replaces the pending-unit diagnostic", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "sekirei-diff-provider-error-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sentinel = "private-provider-response";
+  const failure = identifyProviderFailure("claude", JSON.stringify({
+    type: "result", is_error: true, result: `API Error: 401 invalid x-api-key (${sentinel})`,
+  }), "");
+  assert.ok(failure);
+  const warnings: string[] = [];
+  const result = await reviewDiff({
+    dir, scope, plan: { scan_id: scanID, units: 1 }, instructions: [], prompt: "", timeout: 10_000,
+    warn: (message) => warnings.push(message),
+    review: async () => { throw failure; },
+    cli: async (args) => {
+      if (args[0] === "next") return { status: "assigned", unit_id: 1, attempt_id: attemptID, ranges: [changed] };
+      if (args[0] === "result") return { cvss_version: "4.0", scan_status: "failed", vulnerabilities: [],
+        scan_errors: [{ code: "MODEL_REQUEST_FAILED", detail: "unit 1 (active): routes.ts:1-2" }] };
+      return assert.fail("unexpected CLI request");
+    },
+  });
+  assert.match(warnings[0], /Claude.*API 認証.*ai-api-key/);
+  assert.equal(result.providerFailure, warnings[0]);
+  assert.equal(result.ir.scan_errors[0].detail, "レビュー単位 1 · " + warnings[0]);
+  assert.ok(!JSON.stringify({ result, warnings }).includes(sentinel));
 });
 
 test("Action diff flow with a built Sekirei CLI", { skip: !process.env.SEKIREI_TEST_CLI }, async (t) => {
