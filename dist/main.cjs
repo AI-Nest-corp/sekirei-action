@@ -11792,16 +11792,16 @@ var require_dns = __commonJS({
       setRecords(origin, addresses) {
         const timestamp = Date.now();
         const records = { records: { 4: null, 6: null } };
-        for (const record2 of addresses) {
-          record2.timestamp = timestamp;
-          if (typeof record2.ttl === "number") {
-            record2.ttl = Math.min(record2.ttl, this.#maxTTL);
+        for (const record3 of addresses) {
+          record3.timestamp = timestamp;
+          if (typeof record3.ttl === "number") {
+            record3.ttl = Math.min(record3.ttl, this.#maxTTL);
           } else {
-            record2.ttl = this.#maxTTL;
+            record3.ttl = this.#maxTTL;
           }
-          const familyRecords = records.records[record2.family] ?? { ips: [] };
-          familyRecords.ips.push(record2);
-          records.records[record2.family] = familyRecords;
+          const familyRecords = records.records[record3.family] ?? { ips: [] };
+          familyRecords.ips.push(record3);
+          records.records[record3.family] = familyRecords;
         }
         this.#records.set(origin.hostname, records);
       }
@@ -36304,8 +36304,8 @@ function rewriteKeyNames(ctx) {
       bySchema.set(entry.schema, entry);
   }
   const rewrites = /* @__PURE__ */ new Map();
-  for (const record2 of pendingRecords.get(ctx) ?? []) {
-    const seen = ctx.seen.get(record2);
+  for (const record3 of pendingRecords.get(ctx) ?? []) {
+    const seen = ctx.seen.get(record3);
     const names = (seen?.def ?? seen?.schema)?.propertyNames;
     if (!names || names === true || rewrites.has(names))
       continue;
@@ -39371,7 +39371,7 @@ function date4(params) {
 // src/api/client.ts
 var import_node_crypto = require("node:crypto");
 var skillVersions = { full: "0.5.0", diff: "0.7.0" };
-var ACTION_VERSION = "v1.2.0";
+var ACTION_VERSION = "v1.3.0";
 var sha256 = (content) => (0, import_node_crypto.createHash)("sha256").update(content).digest("hex");
 function apiEndpoint(raw) {
   const url2 = new URL(raw);
@@ -39607,6 +39607,47 @@ function mergeScanMetrics(previous, current) {
   };
 }
 
+// src/agents/failure.ts
+var ProviderFailure = class extends Error {
+};
+function record2(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value : void 0;
+}
+function readObject(input3) {
+  try {
+    return record2(JSON.parse(input3));
+  } catch {
+    return void 0;
+  }
+}
+function messagesFromOutput(agent, output2) {
+  if (agent === "claude") {
+    const response = readObject(output2);
+    if (!response || response.structured_output) return [];
+    return [response.result, ...Array.isArray(response.errors) ? response.errors : []].filter((value) => typeof value === "string");
+  }
+  return output2.split("\n").flatMap((line2) => {
+    const response = readObject(line2);
+    if (response?.type === "error" && typeof response.message === "string") return [response.message];
+    if (response?.type !== "turn.failed") return [];
+    const error63 = record2(response.error);
+    return typeof error63?.message === "string" ? [error63.message] : [];
+  });
+}
+function identifyProviderFailure(agent, output2, stderr) {
+  const text = [stderr, ...messagesFromOutput(agent, output2)].join("\n");
+  const provider = agent === "claude" ? "Claude" : "Codex";
+  if (/\b(?:API Error:?|HTTP(?: status)?|status(?: code)?)\s*401\b|authentication_error|invalid (?:x-)?api[ -]key|please run \/login/i.test(text))
+    return new ProviderFailure(`${provider} \u306E API \u8A8D\u8A3C\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002Action \u306E ai-api-key \u306B\u6709\u52B9\u306A API \u30AD\u30FC\u3092\u8A2D\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\u3002`);
+  if (/\b(?:API Error:?|HTTP(?: status)?|status(?: code)?)\s*403\b|permission_error/i.test(text))
+    return new ProviderFailure(`${provider} API \u304C\u30A2\u30AF\u30BB\u30B9\u3092\u62D2\u5426\u3057\u307E\u3057\u305F\u3002API \u30AD\u30FC\u3068\u30E2\u30C7\u30EB\u306E\u5229\u7528\u6A29\u9650\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002`);
+  if (/\b(?:API Error:?|HTTP(?: status)?|status(?: code)?)\s*402\b|billing_error|credit balance is too low/i.test(text))
+    return new ProviderFailure(`${provider} API \u306E\u8ACB\u6C42\u8A2D\u5B9A\u307E\u305F\u306F\u5229\u7528\u6B8B\u9AD8\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002`);
+  if (/\b(?:API Error:?|HTTP(?: status)?|status(?: code)?)\s*429\b|rate_limit_error/i.test(text))
+    return new ProviderFailure(`${provider} API \u306E\u30EC\u30FC\u30C8\u5236\u9650\u306B\u9054\u3057\u307E\u3057\u305F\u3002\u6642\u9593\u3092\u304A\u3044\u3066\u518D\u5B9F\u884C\u3057\u3066\u304F\u3060\u3055\u3044\u3002`);
+  return void 0;
+}
+
 // src/agents/cli.ts
 var versions = { claude: "2.1.323", codex: "0.168.0" };
 function command(agent, dir, model) {
@@ -39720,13 +39761,24 @@ async function runAgent(agent, dir, model, key, timeout, observe) {
     env2.CODEX_API_KEY = key;
     await (0, import_promises.rm)((0, import_node_path.join)(dir, "result.json"), { force: true });
   }
-  const output2 = await capture(spec.executable, spec.args, {
-    cwd,
-    env: env2,
-    input: await (0, import_promises.readFile)((0, import_node_path.join)(dir, "prompt.txt"), "utf8"),
-    timeout,
-    onComplete: (stdout, duration3) => observe(metricsFromOutput(agent, stdout, duration3))
-  });
+  let output2 = "", stderr = "";
+  try {
+    await capture(spec.executable, spec.args, {
+      cwd,
+      env: env2,
+      input: await (0, import_promises.readFile)((0, import_node_path.join)(dir, "prompt.txt"), "utf8"),
+      timeout,
+      onStderr: (value) => {
+        stderr = value;
+      },
+      onComplete: (stdout, duration3) => {
+        output2 = stdout;
+        observe(metricsFromOutput(agent, stdout, duration3));
+      }
+    });
+  } catch (error63) {
+    throw identifyProviderFailure(agent, output2, stderr) ?? error63;
+  }
   try {
     if (agent === "claude") {
       const result = JSON.parse(output2);
@@ -39735,7 +39787,7 @@ async function runAgent(agent, dir, model, key, timeout, observe) {
     }
     return JSON.parse(await (0, import_promises.readFile)((0, import_node_path.join)(dir, "result.json"), "utf8"));
   } catch {
-    throw new InvalidModelOutput("Selected CLI did not return a complete structured result.");
+    throw identifyProviderFailure(agent, output2, stderr) ?? new InvalidModelOutput("Selected CLI did not return a complete structured result.");
   }
 }
 
@@ -40061,7 +40113,7 @@ var source = external_exports.object({
   }).optional()
 });
 var assignment = external_exports.discriminatedUnion("status", [
-  external_exports.object({ status: external_exports.literal("assigned"), attempt_id: identifier, ranges: external_exports.array(source).min(1) }),
+  external_exports.object({ status: external_exports.literal("assigned"), unit_id: external_exports.number().int().positive(), attempt_id: identifier, ranges: external_exports.array(source).min(1) }),
   external_exports.object({ status: external_exports.enum(["completed", "waiting", "blocked", "failed"]) })
 ]);
 var diffIR = diagnosticsSchema.extend({ cvss_version: external_exports.string().min(1), vulnerabilities: external_exports.array(external_exports.unknown()) });
@@ -40122,11 +40174,14 @@ async function reviewDiff(options) {
       });
     }
   }
+  let providerFailure;
   for (let i = 0; i < plan.units; i++) {
+    let unitID = 0;
     try {
       const unit = assignment.parse(await cli(["next", plan.scan_id], Math.min(remaining(), 3e4)));
       if (unit.status === "failed") continue;
       if (unit.status !== "assigned") break;
+      unitID = unit.unit_id;
       note(unit.ranges);
       const context = /* @__PURE__ */ new Map();
       for (let round = 0; ; round++) {
@@ -40170,13 +40225,24 @@ async function reviewDiff(options) {
         }
         if (!added) throw new InvalidModelOutput("The diff review repeated its context requests.");
       }
-    } catch {
-      warn("A diff review unit did not finish. Completed units will be retained.");
+    } catch (error63) {
+      if (error63 instanceof ProviderFailure) {
+        providerFailure = { unit: unitID, message: error63.message };
+        warn(error63.message);
+      } else {
+        warn("A diff review unit did not finish. Completed units will be retained.");
+      }
       break;
     }
   }
   const ir = diffIR.parse(await cli(["result", plan.scan_id, "--allow-partial"]));
-  return { ir, files: [...files.values()] };
+  if (providerFailure) {
+    const { unit, message } = providerFailure;
+    const diagnostic = ir.scan_errors.find((error63) => error63.code === "MODEL_REQUEST_FAILED" && error63.detail.startsWith(`unit ${unit} (`));
+    if (diagnostic) diagnostic.detail = `\u30EC\u30D3\u30E5\u30FC\u5358\u4F4D ${unit} \xB7 ${message}`;
+    else ir.scan_errors.push({ code: "MODEL_REQUEST_FAILED", detail: message });
+  }
+  return { ir, files: [...files.values()], providerFailure: providerFailure?.message };
 }
 
 // src/main.ts
@@ -40355,6 +40421,7 @@ async function run(root, state) {
       await (0, import_promises4.writeFile)((0, import_node_path4.join)(dir, "result-normalized.json"), JSON.stringify(result), { mode: 384 });
     }
   } catch (error63) {
+    if (error63 instanceof ProviderFailure) await (0, import_promises4.writeFile)((0, import_node_path4.join)(dir, "provider-failure.txt"), error63.message, { mode: 384 });
     if (error63 instanceof InvalidModelOutput) await (0, import_promises4.writeFile)((0, import_node_path4.join)(dir, "invalid-model-output"), "", { mode: 384 });
     throw error63;
   } finally {
@@ -40407,10 +40474,12 @@ async function finalize2(root, state) {
   const dir = (0, import_node_path4.join)(root, "private");
   let diagnostics = failure2("MODEL_REQUEST_FAILED", "\u30E2\u30C7\u30EB\u306E\u5B9F\u884C\u304C\u5B8C\u4E86\u3057\u307E\u305B\u3093\u3067\u3057\u305F\u3002");
   let result = null;
+  let providerFailure;
   if (env("SEKIREI_AGENT_OUTCOME") === "success") {
     if (state.diffPlan) {
       const reviewed = JSON.parse(await (0, import_promises4.readFile)((0, import_node_path4.join)(dir, "diff-review.json"), "utf8"));
       state.scope.files = reviewed.files;
+      providerFailure = reviewed.providerFailure;
       ({ diagnostics, result } = await generateResultFromIR(dir, diffIR.parse(reviewed.ir)));
     } else {
       let vulnerabilities;
@@ -40426,6 +40495,8 @@ async function finalize2(root, state) {
   } else {
     const invalid = await (0, import_promises4.readFile)((0, import_node_path4.join)(dir, "invalid-model-output"), "utf8").then(() => true, () => false);
     if (invalid) diagnostics = failure2("MODEL_INVALID_OUTPUT", "\u30E2\u30C7\u30EB\u304B\u3089\u6709\u52B9\u306A\u69CB\u9020\u5316\u51FA\u529B\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002");
+    providerFailure = await (0, import_promises4.readFile)((0, import_node_path4.join)(dir, "provider-failure.txt"), "utf8").catch(() => void 0);
+    if (providerFailure) diagnostics = failure2("MODEL_REQUEST_FAILED", providerFailure);
   }
   const safe = sanitizeReport(result, diagnostics);
   const view = markdownData(safe.result, safe.diagnostics);
@@ -40457,7 +40528,7 @@ async function finalize2(root, state) {
     await publishComment(state.repository, state.pr, commentBody(md), token, env("GITHUB_API_URL"));
   }
   if (safe.diagnostics.scan_status !== "completed")
-    throw new Error("Review did not complete. See the job summary for details.");
+    throw new Error(providerFailure ?? "Review did not complete. See the job summary for details.");
   setOutput("status", "completed");
 }
 async function writeRunSummary() {

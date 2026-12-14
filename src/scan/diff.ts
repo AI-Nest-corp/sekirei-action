@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { capture, InvalidModelOutput } from "../agents/cli.js";
+import { ProviderFailure } from "../agents/failure.js";
 import type { Scope } from "../types.js";
 import { diagnosticsSchema, modelOutput, normalizeModelOutput } from "./output.js";
 
@@ -26,7 +27,7 @@ const source = z.object({
   }).optional(),
 });
 const assignment = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("assigned"), attempt_id: identifier, ranges: z.array(source).min(1) }),
+  z.object({ status: z.literal("assigned"), unit_id: z.number().int().positive(), attempt_id: identifier, ranges: z.array(source).min(1) }),
   z.object({ status: z.enum(["completed", "waiting", "blocked", "failed"]) }),
 ]);
 export const diffIR = diagnosticsSchema.extend({ cvss_version: z.string().min(1), vulnerabilities: z.array(z.unknown()) });
@@ -94,11 +95,14 @@ export async function reviewDiff(options: {
     }
   }
 
+  let providerFailure: { unit: number; message: string } | undefined;
   for (let i = 0; i < plan.units; i++) {
+    let unitID = 0;
     try {
       const unit = assignment.parse(await cli(["next", plan.scan_id], Math.min(remaining(), 30_000)));
       if (unit.status === "failed") continue;
       if (unit.status !== "assigned") break;
+      unitID = unit.unit_id;
       note(unit.ranges);
       const context = new Map<string, Source>();
       for (let round = 0; ; round++) {
@@ -133,11 +137,22 @@ export async function reviewDiff(options: {
         }
         if (!added) throw new InvalidModelOutput("The diff review repeated its context requests.");
       }
-    } catch {
-      warn("A diff review unit did not finish. Completed units will be retained.");
+    } catch (error) {
+      if (error instanceof ProviderFailure) {
+        providerFailure = { unit: unitID, message: error.message };
+        warn(error.message);
+      } else {
+        warn("A diff review unit did not finish. Completed units will be retained.");
+      }
       break;
     }
   }
   const ir = diffIR.parse(await cli(["result", plan.scan_id, "--allow-partial"]));
-  return { ir, files: [...files.values()] };
+  if (providerFailure) {
+    const { unit, message } = providerFailure;
+    const diagnostic = ir.scan_errors.find((error) => error.code === "MODEL_REQUEST_FAILED" && error.detail.startsWith(`unit ${unit} (`));
+    if (diagnostic) diagnostic.detail = `レビュー単位 ${unit} · ${message}`;
+    else ir.scan_errors.push({ code: "MODEL_REQUEST_FAILED", detail: message });
+  }
+  return { ir, files: [...files.values()], providerFailure: providerFailure?.message };
 }
