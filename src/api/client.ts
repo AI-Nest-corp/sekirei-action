@@ -6,11 +6,12 @@ import type { ScanMetrics } from "../agents/metrics.js";
 const skillVersions = { full: "0.5.0", diff: "0.7.0" } as const;
 export const ACTION_VERSION = "v1.3.1";
 export const sha256 = (content: Buffer | string) => createHash("sha256").update(content).digest("hex");
+const executionsPath = "/api/v1/executions";
 export function apiEndpoint(raw: string): URL {
   const url = new URL(raw);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/")
     throw new Error("api-url must be an HTTPS origin without credentials, path, query or fragment.");
-  return new URL("/api/v1/executions", url);
+  return new URL(executionsPath, url);
 }
 const execution = z.strictObject({
   execution_id: z.uuid(), credit_period_id: z.uuid(), scan_type: z.enum(["diff", "full"]),
@@ -45,6 +46,23 @@ export async function readBounded(response: Response, limit: number): Promise<Bu
   } finally { await reader.cancel().catch(() => {}); }
 }
 class FatalError extends Error {}
+
+export class InsufficientCreditsError extends FatalError {
+  constructor() {
+    super("Sekirei のクレジットが不足しているため、スキャンを開始できませんでした。「利用状況」で残高を確認し、必要なクレジットが利用可能になってから再実行してください。");
+  }
+}
+
+async function hasInsufficientCredits(response: Response): Promise<boolean> {
+  try {
+    const body = await readBounded(response, 4096);
+    return JSON.parse(body.toString("utf8"))?.code === "insufficient_credits";
+  } catch {
+    // Unreadable or oversized errors must still fail without retrying or logging the body.
+    return false;
+  }
+}
+
 export interface ClientDependencies { fetch: typeof fetch; sleep: (ms: number) => Promise<void>; now: () => number }
 const defaults: ClientDependencies = { fetch: globalThis.fetch, sleep: ms => new Promise(resolve => setTimeout(resolve, ms)), now: Date.now };
 
@@ -57,7 +75,11 @@ async function sendWithRetry(method: "POST" | "PUT", url: URL, key: string, body
         headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) }, body,
       });
       if (response.ok) return response;
-      await response.body?.cancel();
+      if (response.status === 409 && url.pathname === executionsPath) {
+        if (await hasInsufficientCredits(response)) throw new InsufficientCreditsError();
+      } else {
+        await response.body?.cancel();
+      }
       if (response.status !== 429 && ![500, 502, 503, 504].includes(response.status))
         throw new FatalError("Execution API failed (HTTP " + response.status + ").");
       const header = response.headers.get("retry-after");

@@ -82,3 +82,50 @@ test("provider failures distinguish rejected keys, access and throttling without
   }
   assert.equal(identifyProviderFailure("claude", "", "unrecognized provider output"), undefined);
 });
+
+test("credit exhaustion is visible in the Action error and job summary", {
+  skip: process.platform !== "linux" || process.arch !== "x64",
+}, async t => {
+  const temp = await mkdtemp(join(tmpdir(), "sekirei-credits-"));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const { git } = await import("../src/scan/scope.js");
+  git(temp, ["init", "-b", "main"]);
+  await writeFile(join(temp, "index.ts"), "export const n = 1;");
+  git(temp, ["add", "index.ts"]);
+  git(temp, ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "fixture"]);
+  const stub = join(temp, "mock.mjs");
+  await writeFile(stub, `
+    globalThis.fetch = async url => new URL(url).pathname === "/api/v1/executions"
+      ? Response.json({ code: "insufficient_credits", message: "private-detail" }, { status: 409 })
+      : new Response(null, { status: 404 });
+  `);
+  const event = join(temp, "event.json");
+  const output = join(temp, "output");
+  const summary = join(temp, "summary");
+  await Promise.all([writeFile(event, "{}"), writeFile(output, ""), writeFile(summary, "")]);
+  const env = {
+    PATH: process.env.PATH, RUNNER_TEMP: temp, GITHUB_WORKSPACE: temp, GITHUB_OUTPUT: output,
+    GITHUB_EVENT_NAME: "push", GITHUB_EVENT_PATH: event, GITHUB_SERVER_URL: "https://github.com",
+    GITHUB_RUN_ID: "123", GITHUB_REPOSITORY_ID: "456", GITHUB_REPOSITORY: "owner/repo",
+    GITHUB_SHA: git(temp, ["rev-parse", "HEAD"]).toString().trim(),
+    INPUT_AGENT: "claude", "INPUT_SCAN-TYPE": "full", "INPUT_API-URL": "https://api.example.com",
+    "INPUT_API-KEY": "test", "INPUT_AI-API-KEY": "test", "INPUT_GITHUB-TOKEN": "test", "INPUT_TIMEOUT-MINUTES": "1",
+  };
+  const node = promisify(execFile);
+  const args = ["--import", "tsx", "--import", stub, "src/main.ts"];
+  await assert.rejects(node(process.execPath, [...args, "prepare"], { env }), (error: { stdout: string }) => {
+    assert.match(error.stdout, /::error::Sekirei のクレジットが不足.*利用状況.*再実行/);
+    assert.doesNotMatch(error.stdout, /private-detail/);
+    return true;
+  });
+  const outputs = await readFile(output, "utf8");
+  assert.doesNotMatch(outputs, /execution-id|ready<</);
+  const state = outputs.match(/state-dir<<[^\n]+\n([^\n]+)/)?.[1];
+  assert.ok(state);
+  await node(process.execPath, [...args, "summary"], {
+    env: { PATH: env.PATH, RUNNER_TEMP: temp, SEKIREI_STATE_DIR: state, SEKIREI_PREPARE_STATUS: "failed", GITHUB_STEP_SUMMARY: summary },
+  });
+  const text = await readFile(summary, "utf8");
+  assert.match(text, /Sekirei のクレジットが不足.*利用状況.*再実行/);
+  assert.doesNotMatch(text, /private-detail/);
+});

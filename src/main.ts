@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, mkdir, readFile, writeFile, rm, realpath } from "node:fs/promises";
 import { join, resolve, dirname, basename } from "node:path";
 import { z } from "zod";
-import { apiEndpoint, acquireExecution, completeExecution, downloadArtifact, newerActionRelease, recordExecutionFindings, recordExecutionMetrics } from "./api/client.js";
+import { InsufficientCreditsError, apiEndpoint, acquireExecution, completeExecution, downloadArtifact, newerActionRelease, recordExecutionFindings, recordExecutionMetrics } from "./api/client.js";
 import { capture, InvalidModelOutput, runAgent, versions } from "./agents/cli.js";
 import { ProviderFailure } from "./agents/failure.js";
 import { publishComment } from "./ci/github.js";
@@ -73,7 +73,12 @@ async function prepare() {
   if (!/^[1-9][0-9]{0,19}$/.test(runID)) throw new Error("Invalid GitHub Actions run ID.");
   const result = await acquireExecution({ url, key, idempotencyKey, scanType, repository,
     source: { kind: "ci", provider: "github", host: repository.host, project_path: repository.full_path, run_id: runID },
-    head: scope.commit, base: scope.base, agent });
+    head: scope.commit, base: scope.base, agent }).catch(async (error: unknown) => {
+      if (error instanceof InsufficientCreditsError) {
+        await writeFile(join(root, "report/report.md"), `**Sekirei クレジット不足**\n\n${error.message}\n`, { mode: 0o600 });
+      }
+      throw error;
+    });
   core.setOutput("execution-id", result.execution.execution_id);
   const binary = join(privateDir, "sekirei-cli");
   await writeFile(binary, await downloadArtifact(result), { mode: 0o700, flag: "wx" });
