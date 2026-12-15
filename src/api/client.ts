@@ -108,7 +108,13 @@ export async function downloadArtifact(result: Acquisition, deps = defaults): Pr
   const raw = result.artifact.download_url;
   if (!raw) throw new FatalError("Artifact URL is unavailable.");
   const url = new URL(raw);
-  if (url.origin !== "https://storage.googleapis.com" || url.username || url.password || url.hash || !url.search)
+  const { version, agent, target, sha256: digest } = result.artifact;
+  const release = `skills/security-scan/releases/${version}/${agent}/${target}/${digest}.bin`;
+  const r2 = /^[a-f0-9]{32}\.r2\.cloudflarestorage\.com$/.test(url.host) &&
+    (url.pathname === `/sekirei-skills-dev/${release}` || url.pathname === `/sekirei-skills/${release}`) &&
+    !!url.searchParams.get("X-Amz-Signature");
+  if (url.protocol !== "https:" || (url.host !== "storage.googleapis.com" && !r2) ||
+      url.username || url.password || url.hash || !url.search)
     throw new FatalError("Invalid artifact URL.");
   let response: Response;
   try { response = await deps.fetch(url, { method: "GET", redirect: "error", signal: AbortSignal.timeout(60_000) }); }
