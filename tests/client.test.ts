@@ -114,6 +114,31 @@ test("downloads only exact binary bytes without redirects", async () => {
   assert.equal(requests[0].redirect, "error");
   await assert.rejects(downloadArtifact(result, deps((async () => new Response("corrupt")) as typeof fetch)), /verification/);
 });
+test("R2 downloads bind the HTTPS host, bucket and release to the acquired binary", async () => {
+  const result = await acquireExecution(input, deps(async () => Response.json(payload())));
+  const host = "a".repeat(32) + ".r2.cloudflarestorage.com";
+  const path = `skills/security-scan/releases/0.7.0/codex/linux-amd64/${sha256(binary)}.bin`;
+  const url = `https://${host}/sekirei-skills-dev/${path}?X-Amz-Signature=private`;
+  let calls = 0;
+  const download = (value: string) => downloadArtifact({ ...result, artifact: { ...result.artifact, download_url: value } },
+    deps(async (request, init) => {
+      calls++;
+      assert.equal(String(request), value);
+      assert.equal(init?.redirect, "error");
+      assert.equal(init?.method, "GET");
+      assert.equal(new Headers(init?.headers).has("authorization"), false);
+      return new Response(binary);
+    }));
+  assert.deepEqual(await download(url), binary);
+  assert.deepEqual(await download(url.replace("sekirei-skills-dev", "sekirei-skills")), binary);
+  for (const unsafe of [
+    url.replace("https:", "http:"), url.replace(host, host + ".example.com"), url.replace(host, host + ":8443"),
+    url.replace(host, "user@" + host), url.replace(host, "other.r2.cloudflarestorage.com"), url + "#fragment",
+    url.replace("sekirei-skills-dev", "other"), url.replace("codex", "claude"), url.replace("0.7.0", "0.5.0"),
+    url.replace(sha256(binary), "b".repeat(64)), url.split("?")[0], url.replace("X-Amz-Signature", "other"),
+  ]) await assert.rejects(download(unsafe), /Invalid artifact URL/);
+  assert.equal(calls, 2);
+});
 test("rejects terminal acquisition and unsafe API origins", async () => {
   await assert.rejects(acquireExecution(input, deps((async () => Response.json({ ...payload(), execution: { ...payload().execution, state: "released" } })) as typeof fetch)), /not usable/);
   for (const url of ["http://api.example.com", "https://key@api.example.com", "https://api.example.com/?x=1", "https://api.example.com/path"])
