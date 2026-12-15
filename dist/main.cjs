@@ -39373,11 +39373,12 @@ var import_node_crypto = require("node:crypto");
 var skillVersions = { full: "0.5.0", diff: "0.7.0" };
 var ACTION_VERSION = "v1.3.1";
 var sha256 = (content) => (0, import_node_crypto.createHash)("sha256").update(content).digest("hex");
+var executionsPath = "/api/v1/executions";
 function apiEndpoint(raw) {
   const url2 = new URL(raw);
   if (url2.protocol !== "https:" || url2.username || url2.password || url2.search || url2.hash || url2.pathname !== "/")
     throw new Error("api-url must be an HTTPS origin without credentials, path, query or fragment.");
-  return new URL("/api/v1/executions", url2);
+  return new URL(executionsPath, url2);
 }
 var execution = external_exports.strictObject({
   execution_id: external_exports.uuid(),
@@ -39423,6 +39424,19 @@ async function readBounded(response, limit) {
 }
 var FatalError = class extends Error {
 };
+var InsufficientCreditsError = class extends FatalError {
+  constructor() {
+    super("Sekirei \u306E\u30AF\u30EC\u30B8\u30C3\u30C8\u304C\u4E0D\u8DB3\u3057\u3066\u3044\u308B\u305F\u3081\u3001\u30B9\u30AD\u30E3\u30F3\u3092\u958B\u59CB\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u300C\u5229\u7528\u72B6\u6CC1\u300D\u3067\u6B8B\u9AD8\u3092\u78BA\u8A8D\u3057\u3001\u5FC5\u8981\u306A\u30AF\u30EC\u30B8\u30C3\u30C8\u304C\u5229\u7528\u53EF\u80FD\u306B\u306A\u3063\u3066\u304B\u3089\u518D\u5B9F\u884C\u3057\u3066\u304F\u3060\u3055\u3044\u3002");
+  }
+};
+async function hasInsufficientCredits(response) {
+  try {
+    const body = await readBounded(response, 4096);
+    return JSON.parse(body.toString("utf8"))?.code === "insufficient_credits";
+  } catch {
+    return false;
+  }
+}
 var defaults = { fetch: globalThis.fetch, sleep: (ms) => new Promise((resolve2) => setTimeout(resolve2, ms)), now: Date.now };
 async function sendWithRetry(method, url2, key, body, idempotencyKey, deps) {
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -39436,7 +39450,11 @@ async function sendWithRetry(method, url2, key, body, idempotencyKey, deps) {
         body
       });
       if (response.ok) return response;
-      await response.body?.cancel();
+      if (response.status === 409 && url2.pathname === executionsPath) {
+        if (await hasInsufficientCredits(response)) throw new InsufficientCreditsError();
+      } else {
+        await response.body?.cancel();
+      }
       if (response.status !== 429 && ![500, 502, 503, 504].includes(response.status))
         throw new FatalError("Execution API failed (HTTP " + response.status + ").");
       const header = response.headers.get("retry-after");
@@ -40330,6 +40348,14 @@ async function prepare() {
     head: scope.commit,
     base: scope.base,
     agent
+  }).catch(async (error63) => {
+    if (error63 instanceof InsufficientCreditsError) {
+      await (0, import_promises4.writeFile)((0, import_node_path4.join)(root, "report/report.md"), `**Sekirei \u30AF\u30EC\u30B8\u30C3\u30C8\u4E0D\u8DB3**
+
+${error63.message}
+`, { mode: 384 });
+    }
+    throw error63;
   });
   setOutput("execution-id", result.execution.execution_id);
   const binary = (0, import_node_path4.join)(privateDir, "sekirei-cli");

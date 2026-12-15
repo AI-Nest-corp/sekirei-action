@@ -167,3 +167,41 @@ test("findings retry the same UUIDs and send only the storage contract", async (
   await recordExecutionFindings({ url: input.url, key, executionId, findings: findingsWithExtra }, deps(fake));
   assert.deepEqual(bodies, [{ findings }, { findings }]);
 });
+
+test("credit exhaustion explains how to retry without echoing the API message", async () => {
+  let calls = 0;
+  await assert.rejects(acquireExecution(input, deps(async () => {
+    calls++;
+    return Response.json({ code: "insufficient_credits", message: "private server detail" }, { status: 409 });
+  })), (error: Error) => {
+    assert.match(error.message, /Sekirei のクレジットが不足/);
+    assert.match(error.message, /利用状況.*再実行/);
+    assert.doesNotMatch(error.message, /private server detail/);
+    return true;
+  });
+  assert.equal(calls, 1);
+});
+
+test("unknown conflicts and unreadable error bodies remain generic and are not retried", async () => {
+  for (const response of [
+    Response.json({ code: "idempotency_conflict", message: "insufficient_credits" }, { status: 409 }),
+    Response.json({ code: "credit_period_unavailable" }, { status: 409 }),
+    Response.json({ code: "invoice_payment_overdue" }, { status: 409 }),
+    Response.json({ code: "insufficient_credits", message: "x".repeat(4096) }, { status: 409 }),
+    new Response("not json", { status: 409 }),
+    new Response(null, { status: 409 }),
+    new Response(new ReadableStream({ start(controller) { controller.error(new Error("private detail")); } }), { status: 409 }),
+    Response.json({ code: "insufficient_credits" }, { status: 401 }),
+  ]) {
+    let calls = 0;
+    await assert.rejects(acquireExecution(input, deps(async () => { calls++; return response; })),
+      { message: `Execution API failed (HTTP ${response.status}).` });
+    assert.equal(calls, 1);
+  }
+});
+
+test("completion conflicts never report insufficient credits", async () => {
+  await assert.rejects(completeExecution({ url: input.url, key, executionId: payload().execution.execution_id, result: "failed" },
+    deps(async () => Response.json({ code: "insufficient_credits" }, { status: 409 }))),
+    { message: "Execution API failed (HTTP 409)." });
+});
