@@ -39370,7 +39370,7 @@ function date4(params) {
 
 // src/api/client.ts
 var import_node_crypto = require("node:crypto");
-var skillVersions = { full: "0.5.0", diff: "0.7.0" };
+var skillVersions = { full: "0.5.0", diff: "0.7.1" };
 var ACTION_VERSION = "v1.3.1";
 var sha256 = (content) => (0, import_node_crypto.createHash)("sha256").update(content).digest("hex");
 var executionsPath = "/api/v1/executions";

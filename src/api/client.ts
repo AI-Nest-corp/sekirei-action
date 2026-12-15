@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Agent, Repository, ScanType } from "../types.js";
 import type { ScanMetrics } from "../agents/metrics.js";
 
-const skillVersions = { full: "0.5.0", diff: "0.7.0" } as const;
+const skillVersions = { full: "0.5.0", diff: "0.7.1" } as const;
 export const ACTION_VERSION = "v1.3.1";
 export const sha256 = (content: Buffer | string) => createHash("sha256").update(content).digest("hex");
 const executionsPath = "/api/v1/executions";
