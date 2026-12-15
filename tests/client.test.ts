@@ -14,7 +14,7 @@ const payload = () => ({ execution: {
   scan_type: "diff", credits: 1, reserved_at: "2030-01-01T00:00:00Z",
   expires_at: "2030-01-01T02:00:00Z", state: "reserved", reason: null,
 }, artifact: {
-  skill_id: "security-scan", version: "0.7.0", agent: "codex", target: "linux-amd64", format: "binary",
+  skill_id: "security-scan", version: "0.7.1", agent: "codex", target: "linux-amd64", format: "binary",
   size_bytes: binary.length, sha256: sha256(binary), entrypoint: "sekirei-cli",
   download_url: "https://storage.googleapis.com/private?signature=secret", download_expires_at: "2030-01-01T00:10:00Z",
 } });
@@ -33,7 +33,7 @@ test("retries a lost acquisition response with one request and idempotency key",
   assert.equal(new Headers(requests[0].headers).get("Idempotency-Key"), input.idempotencyKey);
   assert.equal(new Headers(requests[1].headers).get("Idempotency-Key"), input.idempotencyKey);
   const body = JSON.parse(String(requests[0].body));
-  assert.deepEqual(body.skill, { id: "security-scan", version: "0.7.0", agent: "codex", os: "linux", arch: "amd64" });
+  assert.deepEqual(body.skill, { id: "security-scan", version: "0.7.1", agent: "codex", os: "linux", arch: "amd64" });
   assert.deepEqual(body.client, { name: "sekirei-action", version: "v1.3.1" });
   assert.deepEqual(body.source, input.source);
   assert.equal(body.head_commit, input.head);
@@ -117,7 +117,7 @@ test("downloads only exact binary bytes without redirects", async () => {
 test("R2 downloads bind the HTTPS host, bucket and release to the acquired binary", async () => {
   const result = await acquireExecution(input, deps(async () => Response.json(payload())));
   const host = "a".repeat(32) + ".r2.cloudflarestorage.com";
-  const path = `skills/security-scan/releases/0.7.0/codex/linux-amd64/${sha256(binary)}.bin`;
+  const path = `skills/security-scan/releases/0.7.1/codex/linux-amd64/${sha256(binary)}.bin`;
   const url = `https://${host}/sekirei-skills-dev/${path}?X-Amz-Signature=private`;
   let calls = 0;
   const download = (value: string) => downloadArtifact({ ...result, artifact: { ...result.artifact, download_url: value } },
@@ -134,7 +134,7 @@ test("R2 downloads bind the HTTPS host, bucket and release to the acquired binar
   for (const unsafe of [
     url.replace("https:", "http:"), url.replace(host, host + ".example.com"), url.replace(host, host + ":8443"),
     url.replace(host, "user@" + host), url.replace(host, "other.r2.cloudflarestorage.com"), url + "#fragment",
-    url.replace("sekirei-skills-dev", "other"), url.replace("codex", "claude"), url.replace("0.7.0", "0.5.0"),
+    url.replace("sekirei-skills-dev", "other"), url.replace("codex", "claude"), url.replace("0.7.1", "0.7.0"),
     url.replace(sha256(binary), "b".repeat(64)), url.split("?")[0], url.replace("X-Amz-Signature", "other"),
   ]) await assert.rejects(download(unsafe), /Invalid artifact URL/);
   assert.equal(calls, 2);
