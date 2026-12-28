@@ -1,7 +1,7 @@
 # GitHub Actions で Sekirei を使う
 
 1. **Settings → Secrets and variables → Actions** に `SEKIREI_API_KEY` と `ANTHROPIC_API_KEY` を登録する。
-2. 以下を `.github/workflows/sekirei.yml` に保存する。例は dev 環境用。
+2. 以下を `.github/workflows/sekirei.yml` に保存する。
 3. 同じリポジトリ内で PR を作り、コメントと Actions の Summary・Artifacts を確認する。
 
 ```yaml
@@ -21,9 +21,8 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: AI-Nest-corp/sekirei-action@484d1df0aa19d6a8652227f59ac3bbabdecb84ca
+      - uses: AI-Nest-corp/sekirei-action@be4f783c6147cad848aef340b51e00ccb0f608c0
         with:
-          api-url: https://dev-api.sekirei.ai
           api-key: ${{ secrets.SEKIREI_API_KEY }}
           scan-type: diff
           agent: claude
