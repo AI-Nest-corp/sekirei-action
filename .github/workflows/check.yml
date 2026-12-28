@@ -17,4 +17,4 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm run check
-      - run: git diff --exit-code -- dist
+      - run: git diff --exit-code -- dist templates/scan.yml

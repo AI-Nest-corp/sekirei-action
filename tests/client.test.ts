@@ -34,7 +34,7 @@ test("retries a lost acquisition response with one request and idempotency key",
   assert.equal(new Headers(requests[1].headers).get("Idempotency-Key"), input.idempotencyKey);
   const body = JSON.parse(String(requests[0].body));
   assert.deepEqual(body.skill, { id: "security-scan", version: "0.7.1", agent: "codex", os: "linux", arch: "amd64" });
-  assert.deepEqual(body.client, { name: "sekirei-action", version: "v1.3.1" });
+  assert.deepEqual(body.client, { name: "sekirei-action", version: "v1.4.0" });
   assert.deepEqual(body.source, input.source);
   assert.equal(body.head_commit, input.head);
   assert.equal(body.base_commit, input.base);
@@ -139,6 +139,11 @@ test("R2 downloads bind the HTTPS host, bucket and release to the acquired binar
   ]) await assert.rejects(download(unsafe), /Invalid artifact URL/);
   assert.equal(calls, 2);
 });
+test("uses the production API for empty CI inputs and respects explicit origins", () => {
+  for (const value of ["", "  "])
+    assert.equal(apiEndpoint(value).href, "https://api.sekirei.ai/api/v1/executions");
+  assert.equal(apiEndpoint("https://api.example.com").href, "https://api.example.com/api/v1/executions");
+});
 test("rejects terminal acquisition and unsafe API origins", async () => {
   await assert.rejects(acquireExecution(input, deps((async () => Response.json({ ...payload(), execution: { ...payload().execution, state: "released" } })) as typeof fetch)), /not usable/);
   for (const url of ["http://api.example.com", "https://key@api.example.com", "https://api.example.com/?x=1", "https://api.example.com/path"])
@@ -146,8 +151,8 @@ test("rejects terminal acquisition and unsafe API origins", async () => {
 });
 test("update advice uses only newer published stable releases and fails open", async () => {
   const release = (tag_name: string) => (async () => Response.json({ tag_name })) as typeof fetch;
-  assert.equal(await newerActionRelease(release("v1.4.0")), "v1.4.0");
-  assert.equal(await newerActionRelease(release("v1.3.1")), null);
+  assert.equal(await newerActionRelease(release("v1.5.0")), "v1.5.0");
+  assert.equal(await newerActionRelease(release("v1.4.0")), null);
   assert.equal(await newerActionRelease(release("v1.0.1")), null);
   assert.equal(await newerActionRelease(release("v1.4.0-rc1")), null);
   assert.equal(await newerActionRelease((async () => { throw new Error("offline"); }) as typeof fetch), null);

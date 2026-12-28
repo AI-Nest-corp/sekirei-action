@@ -1,6 +1,6 @@
 export type Agent = "claude" | "codex";
 export type ScanType = "diff" | "full";
-export interface Repository { provider: "github"; host: string; id: string; full_path: string }
+export interface Repository { provider: "github" | "gitlab"; host: string; id: string; full_path: string }
 export interface Scope {
   scanType: ScanType;
   commit: string;

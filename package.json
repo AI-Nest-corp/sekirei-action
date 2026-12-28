@@ -5,7 +5,8 @@
   "type": "module",
   "engines": { "node": ">=24" },
   "scripts": {
-    "build": "esbuild src/main.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/main.cjs",
+    "build": "esbuild src/main.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/main.cjs && node scripts/pin-gitlab-runner.mjs",
+    "package:gitlab": "npm run build && mkdir -p build && zip -q -X build/sekirei-gitlab.zip templates/scan.yml dist/main.cjs docs/gitlab/README.md",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "check": "npm run typecheck && npm test && npm run build"

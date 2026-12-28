@@ -79,3 +79,13 @@ test("truncates comments with an explicit artifact notice", () => {
   assert.ok(comment.includes("artifact"));
   assert.ok(!comment.includes("�"));
 });
+
+test("GitLab links use the actual revision and GitLab line syntax", () => {
+  const repository = { ...state.repository, provider: "gitlab" as const, host: "git.example:8443", full_path: "team/sub/repo" };
+  const scored = result();
+  scored.vulnerabilities[0].locations.push({ file: "deleted (test).ts", start_line: 5, end_line: 5 });
+  assert.deepEqual(locationLinks(scored, { ...state, repository }).map(link => link.url), [
+    `https://git.example:8443/team/sub/repo/-/blob/${head}/x.ts#L2-3`,
+    `https://git.example:8443/team/sub/repo/-/blob/${base}/deleted%20%28test%29.ts#L5`,
+  ]);
+});

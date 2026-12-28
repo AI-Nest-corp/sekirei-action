@@ -10,7 +10,8 @@ import { parse } from "yaml";
 import { command, capture } from "../src/agents/cli.js";
 test("Action pins dependencies, always cleans up, and scopes credentials", () => {
   const action = parse(readFileSync("action.yml", "utf8"));
-  assert.equal(action.inputs["api-url"].required, true);
+  assert.equal(action.inputs["api-url"].required, false);
+  assert.equal(action.inputs["api-key"].required, true);
   for (const step of action.runs.steps) if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$/);
   const run = action.runs.steps.find((s: { id: string }) => s.id === "agent");
   assert.equal(run.env["INPUT_API-KEY"], undefined);
@@ -95,7 +96,7 @@ test("credit exhaustion is visible in the Action error and job summary", {
   git(temp, ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "fixture"]);
   const stub = join(temp, "mock.mjs");
   await writeFile(stub, `
-    globalThis.fetch = async url => new URL(url).pathname === "/api/v1/executions"
+    globalThis.fetch = async url => new URL(url).href === "https://api.sekirei.ai/api/v1/executions"
       ? Response.json({ code: "insufficient_credits", message: "private-detail" }, { status: 409 })
       : new Response(null, { status: 404 });
   `);
@@ -108,7 +109,7 @@ test("credit exhaustion is visible in the Action error and job summary", {
     GITHUB_EVENT_NAME: "push", GITHUB_EVENT_PATH: event, GITHUB_SERVER_URL: "https://github.com",
     GITHUB_RUN_ID: "123", GITHUB_REPOSITORY_ID: "456", GITHUB_REPOSITORY: "owner/repo",
     GITHUB_SHA: git(temp, ["rev-parse", "HEAD"]).toString().trim(),
-    INPUT_AGENT: "claude", "INPUT_SCAN-TYPE": "full", "INPUT_API-URL": "https://api.example.com",
+    INPUT_AGENT: "claude", "INPUT_SCAN-TYPE": "full",
     "INPUT_API-KEY": "test", "INPUT_AI-API-KEY": "test", "INPUT_GITHUB-TOKEN": "test", "INPUT_TIMEOUT-MINUTES": "1",
   };
   const node = promisify(execFile);

@@ -1,74 +1,12 @@
 # Sekirei Action
 
-現在の例は開発環境向けです。`api-url`とAPIキーは同じ環境のものを指定してください。Action `v1.3.1` は差分スキャンで CLI `0.7.0`、フルスキャンで CLI `0.5.0` を使います。
+- [GitHub Actions の導入](docs/github/README.md)
+- [GitLab CI/CD の導入](docs/gitlab/README.md)
 
-## 使い方
+Linux x64 で Claude または Codex を使用する。差分スキャンは Sekirei CLI 0.7.1、フルスキャンは 0.5.0 を使う。
 
-リポジトリのSecretsに`SEKIREI_API_KEY`と`ANTHROPIC_API_KEY`を登録し、`.github/workflows/security-review.yml`に以下を追加します。
+## 開発と配布
 
-```yaml
-name: Security review
+Node.js 24 で `npm ci --ignore-scripts`、`npm run check` を実行する。ビルド時に `dist/main.cjs` と [GitLab コンポーネント](templates/scan.yml) のバージョン・SHA-256 を更新する。
 
-on:
-  pull_request:
-
-permissions:
-  contents: read
-  pull-requests: write
-
-jobs:
-  review:
-    if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: AI-Nest-corp/sekirei-action@v1.3.1
-        with:
-          api-url: https://dev-api.sekirei.ai
-          api-key: ${{ secrets.SEKIREI_API_KEY }}
-          scan-type: diff
-          agent: claude
-          ai-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
-```
-
-Diff scans use the merge base and pull request head. The Action reviews the changed files and may request specific ranges of related files at that same head. This flow requires a distributed Sekirei CLI with diff planning support (v0.7.0 or later).
-
-PRの差分をレビューし、結果をPRコメントとActionsのSummaryに表示します。実行成果物には Markdown の `report.md`、実行診断の `report.json`、生成できた場合は最終結果の `result.json` が含まれます。
-
-## フルスキャン
-
-`.github/workflows/security-review-full.yml`に以下を追加し、Actions画面から手動実行します。
-
-```yaml
-name: Full Scan
-
-on:
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  review:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: AI-Nest-corp/sekirei-action@v1.3.1
-        with:
-          api-url: https://dev-api.sekirei.ai
-          api-key: ${{ secrets.SEKIREI_API_KEY }}
-          scan-type: full
-          agent: claude
-          ai-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
-```
-
-結果はActionsのSummaryで確認できます。
+`npm run package:gitlab` で社内配布用の `build/sekirei-gitlab.zip` を作成する。配布時のタグは `src/api/client.ts` の `ACTION_VERSION` に合わせる。

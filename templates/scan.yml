@@ -1,0 +1,63 @@
+spec:
+  inputs:
+    scan-type:
+      description: "Review a detached merge request or run a full scan from New pipeline."
+      default: diff
+      options: [diff, full]
+    agent:
+      default: claude
+      options: [claude, codex]
+    stage:
+      default: test
+    image:
+      description: "Linux amd64 image with Node 24, npm, git, curl and sha256sum."
+      default: node:24-bookworm
+    runner:
+      description: "Use gitlab:PROJECT_ID for a private mirror, an HTTPS URL, or an absolute path."
+      default: https://raw.githubusercontent.com/AI-Nest-corp/sekirei-action/v1.4.0/dist/main.cjs
+---
+"sekirei-$[[ inputs.scan-type ]]":
+  stage: $[[ inputs.stage ]]
+  image: $[[ inputs.image ]]
+  timeout: 20m
+  inherit:
+    default: false
+  dependencies: []
+  variables:
+    GIT_DEPTH: "0"
+    SEKIREI_SCAN_TYPE: "$[[ inputs.scan-type ]]"
+    SEKIREI_AGENT: "$[[ inputs.agent ]]"
+    SEKIREI_RUNNER: "$[[ inputs.runner ]]"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $SEKIREI_SCAN_TYPE == "diff" && $CI_MERGE_REQUEST_EVENT_TYPE == "detached" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID && $CI_MERGE_REQUEST_PROJECT_ID == $CI_PROJECT_ID'
+    - if: '$CI_PIPELINE_SOURCE == "web" && $SEKIREI_SCAN_TYPE == "full"'
+  script:
+    - |
+      set -eu
+      work=$(mktemp -d)
+      trap 'rm -rf "$work"' EXIT
+      release='v1.4.0'
+      case "$SEKIREI_RUNNER" in
+        gitlab:*)
+          project=${SEKIREI_RUNNER#gitlab:}
+          case "$project" in ''|*[!0-9]*) echo "Expected a numeric project ID." >&2; exit 1 ;; esac
+          test "$CI_API_V4_URL" = "${CI_SERVER_URL%/}/api/v4"
+          printf 'JOB-TOKEN: %s\n' "$CI_JOB_TOKEN" | curl -q --proto '=https' --fail --silent --show-error --max-time 60 \
+            --header @- --output "$work/runner.cjs" \
+            "$CI_API_V4_URL/projects/$project/repository/files/dist%2Fmain.cjs/raw?ref=$release"
+          ;;
+        https://*) curl -q --proto '=https' --fail --silent --show-error --max-time 60 --output "$work/runner.cjs" "$SEKIREI_RUNNER" ;;
+        /*) cp -- "$SEKIREI_RUNNER" "$work/runner.cjs" ;;
+        *) echo "Expected gitlab:PROJECT_ID, an HTTPS URL or an absolute runner path." >&2; exit 1 ;;
+      esac
+      digest='0c15e0029c4c58ddbcfff8e836f254f9fe5b97b149874cf55e218cda6a84f112'
+      printf '%s  %s\n' "$digest" "$work/runner.cjs" | sha256sum --check --status
+      TMPDIR="$work" node "$work/runner.cjs" gitlab
+  artifacts:
+    when: always
+    access: developer
+    expire_in: 7 days
+    paths:
+      - sekirei-reports-$CI_JOB_ID/report.md
+      - sekirei-reports-$CI_JOB_ID/report.json
+      - sekirei-reports-$CI_JOB_ID/result.json
