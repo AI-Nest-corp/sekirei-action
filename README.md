@@ -9,4 +9,4 @@ Linux x64 で Claude または Codex を使用する。差分スキャンは Sek
 
 Node.js 24 で `npm ci --ignore-scripts`、`npm run check` を実行する。ビルド時に `dist/main.cjs` と [GitLab コンポーネント](templates/scan.yml) のバージョン・SHA-256 を更新する。
 
-`npm run package:gitlab` で社内配布用の `build/sekirei-gitlab.zip` を作成する。配布時のタグは `src/api/client.ts` の `ACTION_VERSION` に合わせる。
+`npm run package:gitlab` で `build/sekirei-gitlab.zip` を作成し、`src/api/client.ts` の `ACTION_VERSION` と同じタグの [GitHub Release](https://github.com/AI-Nest-corp/sekirei-action/releases) に添付する。
