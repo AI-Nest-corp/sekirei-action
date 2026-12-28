@@ -2,7 +2,7 @@
 
 ## 社内 GitLab の管理者が初回に行う作業
 
-1. [GitHub Releases](https://github.com/AI-Nest-corp/sekirei-action/releases) で対象バージョンの **Assets** を開き、 `sekirei-gitlab.zip` をダウンロードして展開する。`v1.4.0` 公開前に試す場合は [検証用のソース ZIP](https://github.com/AI-Nest-corp/sekirei-action/archive/4a9a3c535e90a2c90de6b5442883bb866f5b1128.zip) を使う。
+1. [配布 ZIP](https://github.com/AI-Nest-corp/sekirei-action/releases)（`sekirei-gitlab.zip`）を対象バージョンの **Assets** からダウンロードして展開する。`v1.4.0` 公開前に試す場合は [検証用のソース ZIP](https://github.com/AI-Nest-corp/sekirei-action/archive/4a9a3c535e90a2c90de6b5442883bb866f5b1128.zip) を使う。
 2. 非公開プロジェクト `platform/sekirei` を作り、展開した `templates/scan.yml` と `dist/main.cjs` を同じパスでコミットする。配布版と同名のタグ（例 `v1.4.0`）を付ける。
 3. 利用者に配布プロジェクトの Reporter 以上の権限を付ける。配布側の **Settings → CI/CD → Job token permissions → CI/CD job token allowlist** に利用グループまたはプロジェクトを追加する。
 4. 配布プロジェクトのパス、数値 ID、タグを各チームに伝える。更新時は両ファイルを入れ替えて新しいタグを付ける。
