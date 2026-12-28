@@ -8,7 +8,7 @@ export const ACTION_VERSION = "v1.4.0";
 export const sha256 = (content: Buffer | string) => createHash("sha256").update(content).digest("hex");
 const executionsPath = "/api/v1/executions";
 export function apiEndpoint(raw: string): URL {
-  const url = new URL(raw);
+  const url = new URL(raw.trim() || "https://api.sekirei.ai");
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/")
     throw new Error("api-url must be an HTTPS origin without credentials, path, query or fragment.");
   return new URL(executionsPath, url);

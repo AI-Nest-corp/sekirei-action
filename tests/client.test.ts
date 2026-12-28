@@ -139,6 +139,11 @@ test("R2 downloads bind the HTTPS host, bucket and release to the acquired binar
   ]) await assert.rejects(download(unsafe), /Invalid artifact URL/);
   assert.equal(calls, 2);
 });
+test("uses the production API for empty CI inputs and respects explicit origins", () => {
+  for (const value of ["", "  "])
+    assert.equal(apiEndpoint(value).href, "https://api.sekirei.ai/api/v1/executions");
+  assert.equal(apiEndpoint("https://api.example.com").href, "https://api.example.com/api/v1/executions");
+});
 test("rejects terminal acquisition and unsafe API origins", async () => {
   await assert.rejects(acquireExecution(input, deps((async () => Response.json({ ...payload(), execution: { ...payload().execution, state: "released" } })) as typeof fetch)), /not usable/);
   for (const url of ["http://api.example.com", "https://key@api.example.com", "https://api.example.com/?x=1", "https://api.example.com/path"])

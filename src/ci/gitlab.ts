@@ -79,7 +79,7 @@ export async function runGitLab(env = process.env) {
     model: env.SEKIREI_MODEL ?? "", timeout: env.SEKIREI_TIMEOUT_MINUTES ?? "10",
   });
   const context = gitLabContext(env, settings.scanType);
-  const api = { url: required(env, "SEKIREI_API_URL"), key: required(env, "SEKIREI_API_KEY") };
+  const api = { url: env.SEKIREI_API_URL ?? "", key: required(env, "SEKIREI_API_KEY") };
   const aiKey = required(env, "SEKIREI_AI_API_KEY");
   const output = join(context.workspace, "sekirei-reports-" + context.runID);
   // Never write through a checked-in symlink or merge artifacts with repository files.

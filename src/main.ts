@@ -16,7 +16,7 @@ function secret(name: string) {
   core.setSecret(value);
   return value;
 }
-const api = () => ({ url: input("api-url"), key: secret("api-key") });
+const api = () => ({ url: input("api-url", false), key: secret("api-key") });
 
 async function stateDir() {
   const dir = await realpath(env("SEKIREI_STATE_DIR"));

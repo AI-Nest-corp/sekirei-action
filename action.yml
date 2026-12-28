@@ -6,7 +6,7 @@ branding:
 inputs:
   api-url:
     description: Sekirei API origin.
-    required: true
+    required: false
   api-key:
     description: Sekirei API key.
     required: true

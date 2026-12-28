@@ -50,7 +50,7 @@ spec:
         /*) cp -- "$SEKIREI_RUNNER" "$work/runner.cjs" ;;
         *) echo "Expected gitlab:PROJECT_ID, an HTTPS URL or an absolute runner path." >&2; exit 1 ;;
       esac
-      digest='b250e149c6e5584064192aff701076eaad9bd2b4894b989ee292234aad6d50e2'
+      digest='0c15e0029c4c58ddbcfff8e836f254f9fe5b97b149874cf55e218cda6a84f112'
       printf '%s  %s\n' "$digest" "$work/runner.cjs" | sha256sum --check --status
       TMPDIR="$work" node "$work/runner.cjs" gitlab
   artifacts:

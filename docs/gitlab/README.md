@@ -12,7 +12,6 @@
 
 | 変数 | 値 |
 | --- | --- |
-| `SEKIREI_API_URL` | キーに対応する API（dev は `https://dev-api.sekirei.ai`） |
 | `SEKIREI_API_KEY` | Sekirei API キー |
 | `SEKIREI_AI_API_KEY` | Claude または Codex 用の API キー |
 | `SEKIREI_GITLAB_TOKEN` | 任意。MR コメント用の `api` スコープ付きトークン |
@@ -40,7 +39,7 @@ include:
 ```yaml
 include:
   - remote: 'https://raw.githubusercontent.com/AI-Nest-corp/sekirei-action/v1.4.0/templates/scan.yml'
-    integrity: 'sha256-GXP6/Cdodd4g7seLPLo3Ii+3EgEwo+7XamPiGrrcVfo='
+    integrity: 'sha256-Vg08OPcnrLAQ1BgAvNTrDZNcMstMBiVNNiMpb/s+/v0='
 ```
 
 ## 実行

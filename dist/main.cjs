@@ -39374,7 +39374,7 @@ var ACTION_VERSION = "v1.4.0";
 var sha256 = (content) => (0, import_node_crypto.createHash)("sha256").update(content).digest("hex");
 var executionsPath = "/api/v1/executions";
 function apiEndpoint(raw) {
-  const url2 = new URL(raw);
+  const url2 = new URL(raw.trim() || "https://api.sekirei.ai");
   if (url2.protocol !== "https:" || url2.username || url2.password || url2.search || url2.hash || url2.pathname !== "/")
     throw new Error("api-url must be an HTTPS origin without credentials, path, query or fragment.");
   return new URL(executionsPath, url2);
@@ -40584,7 +40584,7 @@ async function runGitLab(env2 = process.env) {
     timeout: env2.SEKIREI_TIMEOUT_MINUTES ?? "10"
   });
   const context = gitLabContext(env2, settings.scanType);
-  const api2 = { url: required2(env2, "SEKIREI_API_URL"), key: required2(env2, "SEKIREI_API_KEY") };
+  const api2 = { url: env2.SEKIREI_API_URL ?? "", key: required2(env2, "SEKIREI_API_KEY") };
   const aiKey = required2(env2, "SEKIREI_AI_API_KEY");
   const output2 = (0, import_node_path5.join)(context.workspace, "sekirei-reports-" + context.runID);
   await (0, import_promises5.mkdir)(output2, { mode: 448 });
@@ -40642,7 +40642,7 @@ function secret(name) {
   setSecret(value);
   return value;
 }
-var api = () => ({ url: input2("api-url"), key: secret("api-key") });
+var api = () => ({ url: input2("api-url", false), key: secret("api-key") });
 async function stateDir() {
   const dir = await (0, import_promises6.realpath)(env("SEKIREI_STATE_DIR"));
   const temp = await (0, import_promises6.realpath)(env("RUNNER_TEMP"));
