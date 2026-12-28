@@ -4,7 +4,7 @@ import type { Agent, Repository, ScanType } from "../types.js";
 import type { ScanMetrics } from "../agents/metrics.js";
 
 const skillVersions = { full: "0.5.0", diff: "0.7.1" } as const;
-export const ACTION_VERSION = "v1.3.1";
+export const ACTION_VERSION = "v1.4.0";
 export const sha256 = (content: Buffer | string) => createHash("sha256").update(content).digest("hex");
 const executionsPath = "/api/v1/executions";
 export function apiEndpoint(raw: string): URL {
@@ -94,10 +94,10 @@ async function sendWithRetry(method: "POST" | "PUT", url: URL, key: string, body
   throw new Error("Execution API did not complete after four attempts. Check usage history before rerunning.");
 }
 
-type GitHubRun = { kind: "ci"; provider: "github"; host: string; project_path: string; run_id: string };
+type CIRun = { kind: "ci"; provider: Repository["provider"]; host: string; project_path: string; run_id: string };
 
 export async function acquireExecution(input: { url: string; key: string; idempotencyKey: string; scanType: ScanType;
-  repository: Repository; source: GitHubRun; head: string; base: string | null; agent: Agent }, deps = defaults): Promise<Acquisition> {
+  repository: Repository; source: CIRun; head: string; base: string | null; agent: Agent }, deps = defaults): Promise<Acquisition> {
   const skillVersion = skillVersions[input.scanType];
   const body = JSON.stringify({
     scan_type: input.scanType, repository: input.repository, source: input.source, head_commit: input.head,
